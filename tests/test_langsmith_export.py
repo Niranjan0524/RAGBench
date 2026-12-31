@@ -8,8 +8,11 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from tokenizers import Tokenizer, models, pre_tokenizers
 
+from ragbench import cli, experiments
 from ragbench import langsmith_export as export
+from ragbench.schemas import Corpus, Passage, Question
 
 DATA = Path(__file__).parents[1] / "data"
 
@@ -187,3 +190,153 @@ def test_conflicting_hosted_example_is_never_overwritten():
     with pytest.raises(ValueError, match="differs"):
         export.sync_dataset(client, plan)
     assert client.batches == [3]
+
+
+class ExperimentClient(FakeClient):
+    def __init__(self):
+        super().__init__()
+        self.projects = {}
+        self.runs = {}
+        self.feedback = {}
+        self.disconnect = None
+
+    def has_project(self, *, project_name):
+        return project_name in self.projects
+
+    def read_project(self, *, project_name):
+        return self.projects[project_name]
+
+    def create_project(self, *, project_name, reference_dataset_id, metadata):
+        assert reference_dataset_id == self.dataset.id
+        project = SimpleNamespace(id=uuid4(), name=project_name, end_time=None,
+                                  reference_dataset_id=reference_dataset_id, metadata=metadata)
+        self.projects[project_name] = project
+        return project
+
+    def update_project(self, *, project_id, metadata, end_time):
+        project = next(p for p in self.projects.values() if p.id == project_id)
+        assert metadata == project.metadata
+        project.end_time = end_time
+
+    def create_run(self, **row):
+        assert row["id"] not in self.runs
+        self.runs[row["id"]] = SimpleNamespace(**row)
+        if self.disconnect == "run":
+            self.disconnect = None
+            raise ConnectionError("fake-credential")
+
+    def list_runs(self, *, project_id):
+        return [r for r in self.runs.values() if self.projects[r.project_name].id == project_id]
+
+    def create_feedback(self, *, run_id, session_id, trace_id, start_time, key, score, feedback_id):
+        assert feedback_id not in self.feedback
+        assert session_id == self.projects[self.runs[run_id].project_name].id
+        assert trace_id == run_id and start_time == self.runs[run_id].start_time
+        assert self.runs[run_id].reference_example_id in self.rows
+        self.feedback[feedback_id] = SimpleNamespace(run_id=run_id, key=key, score=score)
+        if self.disconnect == "feedback":
+            self.disconnect = None
+            raise ConnectionError("fake-credential")
+
+    def list_feedback(self, *, run_ids, feedback_key):
+        return [f for f in self.feedback.values() if f.run_id in run_ids and f.key in feedback_key]
+
+
+@pytest.fixture
+def paired(tmp_path, monkeypatch):
+    # The query matches the beginning. Only a 180-token window also covers the answer.
+    tokenizer = Tokenizer(models.WordPiece({"[UNK]": 0}, unk_token="[UNK]"))
+    tokenizer.pre_tokenizer = pre_tokenizers.WhitespaceSplit()
+    text = "Depot " + "parcel " * 150 + "Blue"
+    blocks = {"b": {"document_id": "guide", "block_id": "b", "locator": {}, "text": text}}
+    corpus = Corpus(version="v1", blocks_sha256="0" * 64)
+    passage = Passage(id="p", document_id="guide", block_id="b", start=len(text)-4,
+                      end=len(text), span_sha256="0" * 64)
+    q = Question.model_validate_json(json.dumps({
+        "id": "q001", "corpus_version": "v1", "family_id": "color", "split": "dev",
+        "category": "factual", "tags": [], "question": "Depot color?", "answerable": True,
+        "expected_answer": {"text": "Blue"},
+        "evidence_groups": [{"fact": "Blue is the color", "any_of": ["p"]}],
+        "review": {"status": "verified", "reviewer": "fixture", "date": "2026-01-01",
+                   "notes": "Private label"},
+    }))
+    negative = q.model_copy(update={"id": "q009", "answerable": False, "family_id": "fuel",
+                                    "category": "unanswerable", "question": "Depot fuel?",
+                                    "expected_answer": None, "evidence_groups": []})
+
+    def labels(data, *, expanded):
+        assert expanded
+        return corpus, [q, negative], {"p": passage}, blocks
+
+    plan = export.Dataset("ragbench-dev-test", "dev", (q.id, negative.id))
+    monkeypatch.setattr(experiments, "plan_dataset", lambda data, split: plan)
+    monkeypatch.setattr(experiments, "validate_gold", labels)
+    monkeypatch.setattr(cli, "validate_gold", labels)
+    monkeypatch.setattr(cli, "git_revision", lambda: "a" * 40)
+    run_id = "dev-20261231T000000000000Z"
+    folder = tmp_path / "runs" / run_id
+    cli.development(DATA, folder, tokenizer)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(experiments.chunking, "load_tokenizer", lambda: tokenizer)
+    prepare = experiments.prepare
+    monkeypatch.setattr(experiments, "prepare", lambda data, path, tok: prepare(DATA, path, tok))
+    return folder
+
+
+def test_trace_preview_and_missing_key_preserve_local_run(paired, monkeypatch, capsys):
+    monkeypatch.setitem(sys.modules, "langsmith", None)
+    experiments.main([paired.name])
+    traces = (paired / "traces.json").read_bytes()
+    assert b"Blue" not in traces and b"Depot" not in traces and b"fake-credential" not in traces
+    arms = json.loads(traces)
+    assert [a["traces"][0]["metrics"]["Recall@5"] for a in arms] == [1, 0]
+    assert all(a["traces"][1]["metrics"] is None for a in arms)
+    monkeypatch.delenv("LANGSMITH_API_KEY")
+    with pytest.raises(SystemExit, match="1"):
+        experiments.main([paired.name, "--upload"])
+    assert "LANGSMITH_API_KEY" in capsys.readouterr().err
+    assert (paired / "traces.json").read_bytes() == traces
+    assert not (paired / "langsmith.json").exists()
+
+
+@pytest.mark.parametrize("failure", ["run", "feedback"])
+def test_resume_experiment_and_verify_scores(paired, monkeypatch, capsys, failure):
+    client = ExperimentClient()
+    client.disconnect = failure
+    monkeypatch.setitem(sys.modules, "langsmith", SimpleNamespace(Client=lambda **kw: client))
+    args = [paired.name, "--upload"]
+    saved = {p: p.read_bytes() for p in paired.rglob("*") if p.is_file()}
+    with pytest.raises(SystemExit, match="1"):
+        experiments.main(args)
+    assert "fake-credential" not in capsys.readouterr().err
+    assert not (paired / "langsmith.json").exists()
+    experiments.main(args)
+    experiments.main(args)
+    assert all(path.read_bytes() == before for path, before in saved.items())
+    assert len(client.projects) == 2 and len(client.rows) == 2
+    assert len(client.runs) == 12 and len(client.feedback) == 2 * len(experiments.FEEDBACK)
+    roots = [r for r in client.runs.values() if r.name == "retrieval"]
+    assert len(roots) == 4
+    for root in roots:
+        assert root.reference_example_id in client.rows
+        assert root.trace_id == root.id
+        children = [r for r in client.runs.values() if r.parent_run_id == root.id]
+        assert [child.name for child in children] == ["search", "grading"]
+        assert all(r.dotted_order.startswith(root.dotted_order + ".") for r in children)
+        assert root.outputs["ranking"][0]["rank"] == 1
+        assert root.extra["metadata"]["local_run_id"] == paired.name
+    scores = [f.score for f in client.feedback.values() if f.key == "Recall@5"]
+    assert scores == [1, 0]
+    next(iter(client.feedback.values())).score = 0.125
+    with pytest.raises(SystemExit, match="1"):
+        experiments.main(args)
+    assert "differs from the local score" in capsys.readouterr().err
+
+
+def test_modified_rankings_rejected_before_upload(paired):
+    path = paired / "120/rankings.json"
+    rankings = json.loads(path.read_bytes())
+    rankings["q001"][0]["chunk_id"] = "private label"
+    cli.write_json(path, rankings)
+    with pytest.raises(ValueError, match="Unknown chunk"):
+        experiments.main([paired.name, "--upload"])

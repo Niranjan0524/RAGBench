@@ -10,6 +10,7 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 from importlib.metadata import version
 from pathlib import Path
+from time import perf_counter_ns
 
 from . import chunking, evaluate, reference
 from .gold import load_labels, validate_gold
@@ -53,20 +54,29 @@ def run_manifest(data, corpus, split, inputs, counts, means):
     }
 
 
-def run_arm(folder, chunks, questions, passages):
+def run_arm(folder, chunks, questions, passages, *, trace=False):
     folder.mkdir()
     by_id = {chunk.id: chunk for chunk in chunks}
     index = lexical.BM25(chunks)
-    rankings = {
-        q.id: [asdict(hit) for hit in index.search(q.question, LIMIT)] for q in questions
-    }
+    rankings, grades, timings = {}, {}, {}
+    for q in questions:
+        start = datetime.now(timezone.utc)
+        before = perf_counter_ns()
+        hits = index.search(q.question, LIMIT)
+        searched = perf_counter_ns()
+        grades[q.id] = evaluate.grade(q, [by_id[hit.chunk_id] for hit in hits], passages)
+        graded = perf_counter_ns()
+        rankings[q.id] = [asdict(hit) for hit in hits]
+        if trace:
+            timings[q.id] = {
+                "start": start.isoformat(), "search_ms": (searched - before) / 1e6,
+                "grading_ms": (graded - searched) / 1e6,
+            }
     write_json(folder / "chunks.json", [asdict(c) for c in chunks])
     write_json(folder / "rankings.json", rankings)
-    grades = {}
-    for q in questions:
-        ranked = [by_id[hit["chunk_id"]] for hit in rankings[q.id]]
-        grades[q.id] = evaluate.grade(q, ranked, passages)
     write_json(folder / "grades.json", grades)
+    if trace:
+        write_json(folder / "timings.json", timings)
     return grades
 
 
@@ -104,7 +114,11 @@ def report(questions, counts, reference, candidate, deltas):
 
 
 def pilot(data: Path, output: Path, tokenizer):
-    corpus, labels, passages, blocks = validate_gold(data)
+    development(data, output, tokenizer, expanded=False)
+
+
+def development(data: Path, output: Path, tokenizer, *, expanded=True):
+    corpus, labels, passages, blocks = validate_gold(data, expanded=expanded)
     questions = [q for q in labels if q.split == "dev"]
     if not any(q.answerable for q in questions):
         raise ValueError("No answerable development questions")
@@ -113,11 +127,14 @@ def pilot(data: Path, output: Path, tokenizer):
     for size in SIZES:
         chunks = chunking.fixed_windows(blocks.values(), tokenizer, size, OVERLAP)
         counts[size] = len(chunks)
-        grades[size] = run_arm(output / str(size), chunks, questions, passages)
+        grades[size] = run_arm(output / str(size), chunks, questions, passages, trace=expanded)
 
     deltas = evaluate.compare(grades[180], grades[120])
     write_json(output / "deltas.json", deltas)
-    inputs = ["manifest.json", "gold/questions.jsonl", "gold/evidence.jsonl"]
+    gold = "gold/v1" if expanded else "gold"
+    inputs = ["manifest.json", f"{gold}/questions.jsonl", f"{gold}/evidence.jsonl"]
+    if expanded:
+        inputs.extend(["gold/v1/corpus.json", "gold/v1/splits.json"])
     means = {size: evaluate.averages(arm) for size, arm in grades.items()}
     write_json(output / "manifest.json", run_manifest(data, corpus, "dev", inputs, counts, means))
     summary = report(questions, counts, grades[180], grades[120], deltas)
@@ -188,7 +205,7 @@ def expand(data: Path, tokenizer):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["prepare", "pilot", "expand", "baseline"])
+    parser.add_argument("command", choices=["prepare", "pilot", "expand", "baseline", "dev"])
     args = parser.parse_args()
     if args.command == "prepare":
         chunking.load_tokenizer(download=True)
@@ -199,6 +216,10 @@ def main():
         expand(Path("data"), tokenizer)
         return
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    if args.command == "dev":
+        ingest(Path("data/manifest.json"), expanded=True)
+        development(Path("data"), Path("runs") / f"dev-{stamp}", tokenizer)
+        return
     if args.command == "baseline":
         ingest(Path("data/manifest.json"), expanded=True)
         baseline(Path("data"), Path("runs") / f"baseline-{stamp}", tokenizer)

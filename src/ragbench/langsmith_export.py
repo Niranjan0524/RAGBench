@@ -5,7 +5,7 @@ import hashlib
 import json
 import os
 import re
-from contextlib import closing
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -26,6 +26,10 @@ FIXTURE = {
 METRICS = {
     f"{metric}@{k}" for metric in ("Hit", "Recall", "Complete") for k in CUTOFFS
 } | {"MRR@5", "Recall@20", f"Recall@{BUDGET}tokens"}
+
+
+class VerificationError(ValueError):
+    """A read-back failure with a fixed message safe for the command line."""
 
 
 @dataclass(frozen=True)
@@ -119,7 +123,7 @@ def sync_dataset(client, plan: Dataset) -> dict:
             example = remaining.pop(row.id, None)
             if (example is None or row.inputs != example["inputs"]
                     or (row.outputs or {}) != example.get("reference_outputs", {})):
-                raise ValueError("Hosted dataset differs from the local version")
+                raise VerificationError("Hosted dataset differs from the local version")
         return remaining
 
     pending = missing()
@@ -129,14 +133,15 @@ def sync_dataset(client, plan: Dataset) -> dict:
             examples=[{"id": uid, **example} for uid, example in pending.items()],
         )
         if missing():
-            raise ValueError("Hosted dataset is incomplete")
+            raise VerificationError("Hosted dataset is incomplete. Retry the same command.")
     return {
         "dataset_id": str(dataset.id),
         "examples": {key: str(uid) for key, uid in ids.items()},
     }
 
 
-def upload(plan: Dataset) -> dict:
+@contextmanager
+def hosted_client():
     key = os.environ.get("LANGSMITH_API_KEY", "").strip()
     if not key:
         raise RuntimeError("Set LANGSMITH_API_KEY in the environment to upload.")
@@ -147,13 +152,20 @@ def upload(plan: Dataset) -> dict:
     try:
         client = Client(api_key=key, auto_batch_tracing=False, omit_traced_runtime_info=True)
         with closing(client):
-            return sync_dataset(client, plan)
+            yield client
+    except VerificationError as exc:
+        raise RuntimeError(str(exc)) from None
     except Exception:
         # Server responses and SDK exception strings can contain input or account data.
         raise RuntimeError(
             "LangSmith sync failed. Check credentials, connectivity and dataset contents. "
             "Local results are unchanged. Retry the same command to resume."
         ) from None
+
+
+def upload(plan: Dataset) -> dict:
+    with hosted_client() as client:
+        return sync_dataset(client, plan)
 
 
 def main(argv=None):
