@@ -2,7 +2,7 @@
 
 RAGBench is a Python project for testing how retrieval changes affect evidence quality, answer correctness, groundedness and relevance.
 
-The current pipeline verifies local PDF and HTML snapshots and extracts traceable text blocks. The retrieval pipeline, generation and LangSmith integration are planned. See the [implementation plan](PLAN.md) and [task checklist](TASKS.md).
+The current pipeline verifies local PDF and HTML snapshots, extracts traceable text blocks and validates ten development questions against those blocks. Retrieval, generation and LangSmith integration are planned. See the [implementation plan](PLAN.md) and [task checklist](TASKS.md).
 
 ## Quick start
 
@@ -57,6 +57,25 @@ The PDF reader targets single-column text. It joins wrapped lines and separates 
 For the saved Medium page, the manifest selects author content, excludes page controls and requires at least 1,000 body characters to catch truncated downloads. The reader treats fully bold paragraphs as section headings and skips captions and image-only material. Questions must be supported by extracted text.
 
 IDs describe locations within a frozen snapshot. Before reusing labels after a source or parser change, compare the block text hashes. Later evidence offsets will refer to the stored text, which has whitespace runs replaced by single spaces.
+
+## Check the pilot questions
+
+The [question set](data/gold/questions.jsonl) contains eight answerable questions and two unanswerable ones. All ten are for development. Codex checked the labels against the two local sources in a second pass. The review fields identify this as an AI review. Human review is still outstanding.
+
+After ingestion, check the labels against the exact pilot snapshot.
+
+```sh
+uv run --offline --locked python -m ragbench.gold
+```
+
+The [corpus record](data/gold/corpus.json) pins the complete block file by checksum. Even a change outside a labeled passage could make an unanswerable question answerable. Review the labels before accepting a new snapshot. A fresh clone without local sources can still run pytest to check the committed records and exercise the validator on synthetic blocks.
+
+- Each question has an ID, category, fact family, split, expected answer and review notes. A numerical answer includes its unit and period. For explanations, the group descriptions list the required answer points.
+- Each group represents one required fact. Any one of its listed passages is sufficient. For example, q001 has three alternatives for the same fact. For q008, a complete answer needs both the model and the similarity measure.
+- The [evidence registry](data/gold/evidence.jsonl) links each passage to a document and block. Read its text with `block["text"][start:end]` using zero-based character offsets and an exclusive end. The block supplies the original page or HTML location. The validator checks the span checksum.
+- Negatives have a null answer, no evidence groups and a note documenting the search. They are unanswerable only within this snapshot.
+
+Keep reference answers, evidence groups and review notes out of retrieval inputs. The retriever should see only question text and the document index.
 
 ## Sample documents
 

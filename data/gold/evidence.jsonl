@@ -1,0 +1,15 @@
+{"id": "food-growth-headline", "document_id": "q4_fy26_release", "block_id": "q4_fy26_release:p1-b1", "start": 9, "end": 41, "span_sha256": "7c0cc725541311020c701204219b0fbe0ecdd925dd47e04fe88c4bff1e64a14b"}
+{"id": "food-growth-bullet", "document_id": "q4_fy26_release", "block_id": "q4_fy26_release:p1-b2", "start": 9, "end": 72, "span_sha256": "8e513893b3a115367bcaa727e4df98839bc5e196c99490e73c36e151cca8dcf4"}
+{"id": "food-growth-detail", "document_id": "q4_fy26_release", "block_id": "q4_fy26_release:p1-b10", "start": 9, "end": 87, "span_sha256": "ca1c5c4fdef1ddf3db40a64fa326c2132045d3e63c05d5e5acc8c7e7ec151737"}
+{"id": "march-margin", "document_id": "q4_fy26_release", "block_id": "q4_fy26_release:p1-b11", "start": 425, "end": 480, "span_sha256": "58458e874d32ab1f5b43d7a0f8837105b83ad72d3c43f906cc140c6ea02df74f"}
+{"id": "ooh-bullet", "document_id": "q4_fy26_release", "block_id": "q4_fy26_release:p1-b4", "start": 2, "end": 72, "span_sha256": "0e2b4e9be1e5693fc26d04c586478202d8f62925d39052afa439396fc3e72b66"}
+{"id": "ooh-detail", "document_id": "q4_fy26_release", "block_id": "q4_fy26_release:p1-b10", "start": 403, "end": 494, "span_sha256": "1d7aa6426428514773dc37958cc40e51eb6adaa042d3358348f9b4c76ac3b4f7"}
+{"id": "founding-year", "document_id": "q4_fy26_release", "block_id": "q4_fy26_release:p2-b2", "start": 107, "end": 122, "span_sha256": "12414af10f2682dab94a63dfe97e260cd4ac068d3a016b3286a4510b538ef01a"}
+{"id": "traffic-sdk", "document_id": "feed_ranking", "block_id": "feed_ranking:e17", "start": 39, "end": 116, "span_sha256": "e953560705d7beba61ee0bf527f3661a5ea1d21f0844313c4f7de0c9af3cabf8"}
+{"id": "popularity-control", "document_id": "feed_ranking", "block_id": "feed_ranking:e18", "start": 102, "end": 174, "span_sha256": "801fd5961cc64cf782d5baccf520b9d4418b85b2eb16dbd5e4cb218a7c0c93af"}
+{"id": "control-outcome", "document_id": "feed_ranking", "block_id": "feed_ranking:e18", "start": 176, "end": 277, "span_sha256": "796ad67bed180b8b16e7c2a1a06c12fa4e8b8a50d490a65de0f6201d5243b763"}
+{"id": "long-term-outcome", "document_id": "feed_ranking", "block_id": "feed_ranking:e15", "start": 849, "end": 956, "span_sha256": "b272165f01b850584cbb3fe63134610d218444dc8b056085fc7d4c4066ada534"}
+{"id": "search-signal", "document_id": "feed_ranking", "block_id": "feed_ranking:e14", "start": 331, "end": 441, "span_sha256": "78e625db0ed5a0f5b5547dfaa03e4087cf97752a03ab56980b559f83f70c6bd8"}
+{"id": "lda-vector", "document_id": "feed_ranking", "block_id": "feed_ranking:e40", "start": 111, "end": 156, "span_sha256": "e904cb2d244040d115b1d925976f664465fcaa267934864e182bf5b403242d12"}
+{"id": "lda-discovery", "document_id": "feed_ranking", "block_id": "feed_ranking:e41", "start": 418, "end": 465, "span_sha256": "72bf1cf2ff63efde697594a6ab989ab9e7362276894dd3c2d591b6bcaa681600"}
+{"id": "cosine-neighbors", "document_id": "feed_ranking", "block_id": "feed_ranking:e42", "start": 150, "end": 216, "span_sha256": "fda3a3c0600660554063dbeac7e21f3b50ac200b157568daea48e65d3cad61a6"}

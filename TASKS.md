@@ -32,10 +32,12 @@ See [PLAN.md](PLAN.md) for the hybrid architecture, source links, scoring rules 
 
 ### Create ten development questions
 
-- [ ] **1.8** Define the question and evidence records from [PLAN.md §4](PLAN.md#4-golden-dataset). Validate required fields, unique IDs, document references and character offsets.
-- [ ] **1.9** Write eight answerable questions across both documents. For each, record the answer, required points for explanations, category, fact family, smallest sufficient evidence span and acceptable alternatives.
-- [ ] **1.10** Write two plausible unanswerable questions. Search the corpus for synonyms and record why each answer is missing.
-- [ ] **1.11** Re-answer all ten from the sources in a separate review pass. Correct ambiguous wording and verify every span before marking a question ready.
+- [x] **1.8** Define the question and evidence records from [PLAN.md §4](PLAN.md#4-golden-dataset). Validate required fields, unique IDs, document references and character offsets.
+- [x] **1.9** Write eight answerable questions across both documents. For each, record the answer, required points for explanations, category, fact family, smallest sufficient evidence span and acceptable alternatives.
+- [x] **1.10** Write two plausible unanswerable questions. Search the corpus for synonyms and record why each answer is missing.
+- [x] **1.11** Re-answer all ten from the sources in a separate review pass. Correct ambiguous wording and verify every span before marking a question ready.
+
+The pilot received a second source check by Codex. It still needs human review before being described as manually verified.
 
 **Pilot checkpoint** — switch to 2.1–2.6 before expanding the dataset.
 
