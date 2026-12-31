@@ -91,6 +91,33 @@ def test_blinded_dimensions(answer, direct, supported, expected):
     assert scores["citation_issue"] != supported
 
 
+def test_judge_cannot_replace_a_wrong_year_with_the_source_year():
+    context = {"context": "[1] Founded in 2014.", "ids": ["a"]}
+    hallucinated = ae.Claim(text="Founded in 2014", status="supported", evidence=[1])
+    assert ae.check_claims([hallucinated], "2015", context)[0].status == "unsupported"
+    with pytest.raises(ValueError):
+        ae.check_claims([hallucinated], "Founded in 2015", context)
+
+
+def test_verbatim_support_requires_a_whole_sentence():
+    row = {"context": "[1] No. Cats are mammals. Dogs are not cats.", "ids": ["a"]}
+    assert ae.check_claims([], "Cats are mammals.", row)[0].evidence == [1]
+    assert ae.check_claims([], "cats.", row) == []
+
+
+def test_paired_denominators_keep_errors_separate_from_abstentions():
+    questions = {"pos": SimpleNamespace(answerable=True), "neg": SimpleNamespace(answerable=False)}
+    rows = {k: ae.score(q, {"coverage": None}, None) for k, q in questions.items()}
+    other = {k: ae.score(q, {"coverage": None, "output": {"abstain": True}}, None)
+             for k, q in questions.items()}
+    report = ae.summary(questions, {"a": rows, "b": other})
+    assert report["a"]["errors"]["generation"] == 2
+    assert report["a"]["abstained_positives"] == 0
+    assert report["b"]["abstained_positives"] == 1
+    assert report["b"]["correctness"] == {"paired": 0, "missing": 0, "mean": None}
+    assert "N/A" in ae.advisory(report, {"rubric": "test", "model": "fake"}, False)
+
+
 @pytest.mark.parametrize("loss,category,code", [(0, "factual", 0), (.05, "factual", 0),
                                                  (.05001, "factual", 1), (.01, "cross_document", 1)])
 def test_policy(loss, category, code):

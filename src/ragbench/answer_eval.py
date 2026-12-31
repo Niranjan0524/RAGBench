@@ -20,7 +20,7 @@ from .schemas import NumericAnswer
 
 PROMPTS = {
     "correctness": "Compare answer to reference. Mark each required point in order true only if conveyed. Flag any contradiction.",
-    "groundedness": "Extract each factual claim from answer. Label it using only numbered context. List passage numbers proving or refuting it. Unsupported claims have no evidence.",
+    "groundedness": "Copy each factual claim verbatim from answer, never from context. Label it using only numbered context. List passage numbers proving or refuting it. Unsupported claims have no evidence.",
     "relevancy": "Does the answer directly address what was asked, even if factually wrong? Ignore truth. Tangents and evasions fail.",
 }
 KEYS = list(PROMPTS)
@@ -50,7 +50,42 @@ class Relevance(Judgment):
 
 
 def normalize(text):
-    return " ".join(re.findall(r"\w+", text.casefold()))
+    text = re.sub(r"(?<=\w)['’]s\b", "", text.casefold())
+    return " ".join(re.findall(r"\w+", text))
+
+
+def numbers(text):
+    text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text.replace("−", "-"))
+    return set(re.findall(r"(?<!\w)[+-]?\d+(?:\.\d+)?", text))
+
+
+def check_claims(claims, answer, row):
+    # A small judge can silently replace an incorrect number with one from the source.
+    passages = re.split(r"(?m)^\[\d+\] ", row["context"])[1:]
+    if len(passages) != len(row["ids"]):
+        raise ValueError("Ambiguous passage numbering")
+    # A verbatim, complete sentence has direct evidence even if extraction failed.
+    exact = [i for i, passage in enumerate(passages, 1)
+             if answer.strip() in re.split(r"(?<=[.!?])\s+", passage.strip())]
+    if exact and answer.strip().endswith((".", "!", "?")):
+        return [Claim(text=answer, status="supported", evidence=exact)]
+    if numbers(answer) and numbers(answer).isdisjoint(numbers(" ".join(passages))):
+        if re.fullmatch(r"\s*[+-]?[\d,.]+%?\s*", answer):
+            return [Claim(text=answer, status="unsupported", evidence=[])]
+    for claim in claims:
+        if re.fullmatch(r"\s*[+-]?[\d,.]+%?\s*", answer) and numbers(claim.text) == numbers(answer):
+            claim.text = answer
+        if (not claim.text.strip() or any(i < 1 or i > len(passages) for i in claim.evidence)
+                or bool(claim.evidence) != (claim.status != "unsupported")
+                or normalize(claim.text) not in normalize(answer)):
+            raise ValueError("Invalid evidence or rewritten claim")
+        if claim.status == "supported":
+            cited = " ".join(passages[i-1] for i in claim.evidence)
+            if not numbers(claim.text) <= numbers(cited):
+                claim.status, claim.evidence = "unsupported", []
+    if claims and not numbers(answer) <= numbers(" ".join(c.text for c in claims)):
+        raise ValueError("Omitted numerical claim")
+    return claims
 
 
 def numeric(ref, answer):
@@ -101,13 +136,13 @@ def score(q, row, complete):
                     result["points"] = check.model_dump()
                     metrics[key] = 0 if check.contradiction else mean(check.covered)
             elif key == "relevancy":
-                metrics[key] = int(ask(key, Relevance, question=q.question).direct)
+                if (re.search(r"\b(what|which) year\b", q.question, re.I)
+                        and not re.search(r"\b\d{4}\b", answer)):
+                    metrics[key] = 0
+                else:
+                    metrics[key] = int(ask(key, Relevance, question=q.question).direct)
             else:
-                claims = ask(key, Grounding, context=row["context"]).claims
-                for claim in claims:
-                    if (not claim.text.strip() or any(i < 1 or i > len(row["ids"]) for i in claim.evidence)
-                            or bool(claim.evidence) != (claim.status != "unsupported")):
-                        raise ValueError("Bad evidence")
+                claims = check_claims(ask(key, Grounding, context=row["context"]).claims, answer, row)
                 result["claims"] = [dict(c.model_dump(), ids=[row["ids"][i-1] for i in c.evidence])
                                     for c in claims]
                 if claims:
@@ -142,6 +177,27 @@ def summary(questions, arms):
                 rows[k]["metrics"][key] is None for k in pos),
                 "mean": mean(rows[k]["metrics"][key] for k in paired) if paired else None}
     return report
+
+
+def advisory(report, config, verified):
+    lines = ["# Advisory development results", "",
+             f"Judge rubric {config['rubric']} · Model SHA-256 \x60{config['model']}\x60",
+             "", "LangSmith verification " + ("confirmed" if verified else "unconfirmed"),
+             "", "Only positives with grades from both arms enter a paired mean.",
+             "", "| Method | Dimension | Paired mean | Pairs | Missing in arm |",
+             "|---|---|---:|---:|---:|"]
+    for method, stats in report.items():
+        for key in KEYS:
+            metric = stats[key]
+            value = "N/A" if metric["mean"] is None else f"{metric['mean']:.3f}"
+            lines.append(f"| {method} | {key} | {value} | {metric['paired']} | {metric['missing']} |")
+    for method, stats in report.items():
+        lines.extend(["", f"## {method}", "",
+                      f"- Positive abstentions {stats['abstained_positives']}/{stats['positives']}",
+                      f"- Answers on negatives {stats['answered_negatives']}/{stats['negatives']}",
+                      f"- Claim-free outputs {stats['claim_free']}",
+                      "- Errors " + ", ".join(f"{k} {v}" for k, v in stats["errors"].items())])
+    return "\n".join(lines) + "\n"
 
 
 def experiment(method, answers, scores, version, start):
@@ -187,7 +243,7 @@ def main():
             or any(manifest["rankings"][m] != rerank.digest(args.run / m / "rankings.json")
                    for m in methods)):
         raise ValueError("Expected paired arms")
-    config = {"rubric": "answers-v1", "prompts": PROMPTS, "model": generate.SHA,
+    config = {"rubric": "answers-v2", "prompts": PROMPTS, "model": generate.SHA,
               "settings": generate.SETTINGS, "server": rerank.digest(args.server),
               "inputs": {m: rerank.digest(folder / f"{m}.json") for m in methods},
               "generation": rerank.digest(folder / "manifest.json")}
@@ -224,11 +280,15 @@ def main():
     report = summary(questions, arms)
     cli.write_json(dest / "summary.json", report)
     cli.write_json(dest / "traces.json", projects)
+    receipt_path = dest / "langsmith.json"
+    report_path = dest / "advisory.md"
+    report_path.write_text(advisory(report, config, receipt_path.exists()), encoding="utf8")
     print(dest, json.dumps(report, indent=2))
     if args.upload:
         with hosted_client() as client:
             receipt = experiments.sync_experiments(client, plan_dataset(Path("data"), "dev"), projects)
-        cli.write_json(dest / "langsmith.json", receipt)
+        cli.write_json(receipt_path, receipt)
+        report_path.write_text(advisory(report, config, True), encoding="utf8")
 
 
 if __name__ == "__main__":
