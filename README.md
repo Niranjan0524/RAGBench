@@ -2,7 +2,7 @@
 
 RAGBench is a Python project for testing how retrieval changes affect evidence quality, answer correctness, groundedness and relevance.
 
-The [v1 benchmark](#check-the-v1-golden-dataset) has 50 AI-reviewed questions across four documents. The [BM25 baseline](#reproduce-the-bm25-baseline) measures retrieval on 20 regression questions. The [development comparison](#compare-development-runs) traces two window sizes on a separate set of 20 questions. LangSmith export is opt-in. Answer generation is planned. See the [implementation plan](PLAN.md) and [task checklist](TASKS.md).
+The [v1 benchmark](#check-the-v1-golden-dataset) has 50 AI-reviewed questions across four documents. The [BM25 baseline](#reproduce-the-bm25-baseline) measures retrieval on 20 regression questions. The [CPU comparison](#compare-lexical-dense-and-hybrid-retrieval) tests BM25, MiniLM and hybrid search on 20 separate development questions. LangSmith export is opt-in. Answer generation is planned. See the [implementation plan](PLAN.md) and [task checklist](TASKS.md).
 
 ## Quick start
 
@@ -80,6 +80,36 @@ This creates two experiments on the same versioned development dataset. It sends
 The exporter reads back traces and five feedback measures per scored question (Recall@5, Hit@5, Complete@5, MRR@5 and recall within 900 tokens). The locked SDK rounds feedback to four decimal places. Local scores and trace outputs retain full precision. A verified sync writes project and example IDs to `langsmith.json` in the run directory. After an interruption, retry the same command to fill missing records. Conflicting results stop verification.
 
 In the [LangSmith comparison view](https://docs.langchain.com/langsmith/compare-experiment-results), select the two experiments ending in `bm25-180` and `bm25-120` for the same run. Open q011 and compare the search ranks and Recall@5 feedback. The local comparison and simulated uploads have been tested. Live workspace verification is pending.
+
+## Compare lexical, dense and hybrid retrieval
+
+BM25 led on this development set. All three methods reached 100% candidate Recall@20. The [full report](reports/retrieval-v1.md) shows which facts ranked below fifth, the cost of each method and the first matching ranks per question.
+
+| Method | Recall@5 | Complete@5 | MRR@5 | Median query | p95 query |
+|---|---:|---:|---:|---:|---:|
+| BM25 | 96.875% | 15/16 | 0.8021 | 0.078 ms | 0.372 ms |
+| MiniLM | 71.875% | 11/16 | 0.5542 | 10.956 ms | 17.296 ms |
+| Hybrid | 93.750% | 14/16 | 0.7188 | 10.833 ms | 15.464 ms |
+
+The [CPU benchmark](src/ragbench/benchmark.py) uses the same 180-token chunks and all 20 development questions for each method. The [four original snapshots](#profile-the-expanded-corpus) must be available. Install the optional dependencies and prepare the model once from the repository root.
+
+```sh
+uv sync --locked --extra dense
+uv run --locked --extra dense python -m ragbench.benchmark --prepare
+uv run --offline --locked --extra dense python -m ragbench.benchmark
+```
+
+Setup downloads [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/tree/1110a243fdf4706b3f48f1d95db1a4f5529b4d41) into the ignored `models/` directory. RAGBench checks the weights, tokenizer and configuration against pinned SHA-256 digests. Only the preparation step downloads model files. Normal runs use local inference and do not export to LangSmith.
+
+- **BM25** scores keyword matches and returns up to 20 positive results.
+- **MiniLM** embeds each passage and query as a normalized 384-dimensional float32 vector. NumPy computes exact cosine similarity against every passage. The encoder rejects overlong inputs.
+- **Hybrid** runs both searches for each request. Each candidate earns `1 / (60 + rank)` from each list it appears in. Ranks start at one, ties break by chunk ID and the best 20 survive. The runner replays fusion from the independent rankings to verify the result.
+
+Open `runs/retrieval-<timestamp>/comparison.md` for the paired scores, question IDs, first matching ranks and costs. The report distinguishes facts at ranks 6–20 from those absent from the pool. The latter require changing the candidate set before a reranker can recover them.
+
+Each method runs in a fresh CPU process with one compute thread and batch size one. One first query warms the index. The same five seeded shuffles then give 100 measured requests per method. Query time includes encoding, search and any fusion. Loading, initial passage embedding, index construction, disk writes and grading are outside the warm timings. The four unanswerable queries count toward timing only.
+
+The manifest pins the inputs and records machine details. Each method saves its index, rankings, grades, request timings and summary statistics. Peak memory covers the entire worker process. Index sizes exclude the shared chunk file and model weights. Timings describe this machine and repeated requests on the same 20 questions.
 
 ## Reproduce the BM25 baseline
 

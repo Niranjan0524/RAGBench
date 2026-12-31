@@ -104,15 +104,17 @@ The [development comparison](README.md#compare-development-runs) covers 20 paire
 
 Use development questions for tuning. Keep the same corpus, labels, cutoffs and machine. Record the exact configuration for every run.
 
-- [ ] **4.1** Set up repeatable CPU timing. Separate model loading and indexing from warm queries. Record p50/p95, memory, index size and candidate counts over five shuffled passes.
+- [x] **4.1** Set up repeatable CPU timing. Separate model loading and indexing from warm queries. Record p50/p95, memory, index size and candidate counts over five shuffled passes.
 - [x] **4.2** Compare 120- and 180-token BM25 runs at fixed K and under the same 900-token context budget. Inspect whether missing facts fall across chunk boundaries.
-- [ ] **4.3** Encode the 180-token chunks with pinned all-MiniLM-L6-v2. Normalize vectors and verify exact NumPy search on a hand-checkable example.
-- [ ] **4.4** Compare dense retrieval with BM25 on identical chunks. Identify which queries each method recovers or loses.
-- [ ] **4.5** Fuse the two top-20 lists with reciprocal rank fusion. Test missing candidates and ties. Compare hybrid retrieval against each component.
-- [ ] **4.6** Inspect candidate Recall@20 and first-hit ranks. Separate cases where evidence never entered the pool from cases where useful evidence ranked too low.
+- [x] **4.3** Encode the 180-token chunks with pinned all-MiniLM-L6-v2. Normalize vectors and verify exact NumPy search on a hand-checkable example.
+- [x] **4.4** Compare dense retrieval with BM25 on identical chunks. Identify which queries each method recovers or loses.
+- [x] **4.5** Fuse the two top-20 lists with reciprocal rank fusion. Test missing candidates and ties. Compare hybrid retrieval against each component.
+- [x] **4.6** Inspect candidate Recall@20 and first-hit ranks. Separate cases where evidence never entered the pool from cases where useful evidence ranked too low.
 - [ ] **4.7** If ranking is the bottleneck, rerank the same hybrid candidates with the planned cross-encoder. Compare quality gains against added latency. Record the reason if skipped.
 - [ ] **4.8** If boundaries cause losses, compare sentence-aware packing with fixed windows under matching size and overlap rules. Try semantic splitting only if simpler boundaries still fail.
 - [ ] **4.9** Choose a configuration using development quality, latency and memory. Record the trade-offs, freeze the challenger and save both its rankings and BM25 rankings for generation.
+
+The [v1 CPU comparison](reports/retrieval-v1.md) found all required facts in the top 20 for each method. The hybrid misses for q033 and q038 ranked seventh and sixth. Test a reranker on the same hybrid pool next.
 
 **Done when** each claimed improvement is backed by a paired comparison, measured cost and a concrete query example. Keep the simpler system if the extra work buys little.
 
