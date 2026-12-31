@@ -7,8 +7,75 @@ import pytest
 from bs4 import BeautifulSoup
 
 from ragbench.ingest import html_blocks, ingest, normalize, pdf_blocks
+from ragbench.tables import quarterly_rows
 
 FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def test_quarterly_table_keeps_columns_and_prose_separate():
+    table = dict(page=1, top=180, bottom=280, section="Deliveries", rows=2, label_heading="Depot")
+    path = FIXTURES / "deliveries.pdf"
+    blocks = list(pdf_blocks(path, {"pages": [1], "tables": [table]}))
+    rows = [b for b in blocks if b["kind"] == "table_row"]
+    assert [r["label"] for r in rows] == ["Harbor", "Hill"]
+    assert rows[0]["text"] == "Deliveries | Harbor | Q1 1,204 | Q2 1,240"
+    assert rows[1]["text"] == "Deliveries | Hill | Q1 1,240 | Q2 1,204"
+    assert not any("1,240" in b["text"] for b in blocks if b["kind"] != "table_row")
+    tops = [b["locator"]["bbox"][1] for b in blocks]
+    assert tops == sorted(tops)
+    with pdfplumber.open(path) as pdf:
+        for r in rows:
+            for cell in r["cells"]:
+                assert pdf.pages[0].crop(cell["bbox"]).extract_text() == cell["value"]
+    with pytest.raises(ValueError, match="row count"):
+        list(pdf_blocks(path, {"pages": [1], "tables": [table | {"bottom": 250}]}))
+
+
+def test_financial_table_signs_units_and_alignment(monkeypatch):
+    def line(y, label, values):
+        words = []
+        for x, text in enumerate([label, *values]):
+            if text:
+                words.append(dict(text=text, x0=x*50, x1=x*50+40, top=y, bottom=y+10))
+        return dict(chars=words, text=" ".join(w["text"] for w in words),
+                    x0=0, x1=140, top=y, bottom=y+10)
+
+    monkeypatch.setattr(pdfplumber.utils, "extract_words", lambda words: words)
+    lines = [
+        line(0, "", ["Q4FY25", "Q1FY26"]),
+        line(20, "Revenue (INR Cr)", ["1,234", "-567"]),
+        line(40, "YoY %", ["-3.4%", "0.0%"]),
+    ]
+    spec = {"section": "Example", "rows": 2, "page": 5}
+    revenue, change = quarterly_rows(lines, spec, 1)
+    assert revenue["unit"] == "INR Cr"
+    assert revenue["cells"][1]["value"] == "-567"
+    assert change["unit"] == "%"
+    assert "Revenue (INR Cr) / YoY % | Q4FY25 -3.4%" in change["text"]
+    lines[1]["chars"][2]["x0"] = 0
+    with pytest.raises(ValueError, match="invalid value"):
+        list(quarterly_rows(lines, spec, 1))
+
+
+def test_expansion_preserves_pilot(tmp_path):
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    documents = []
+    for key in ("first", "second"):
+        content = f"<article><p>{key}</p></article>".encode()
+        (raw / key).write_bytes(content)
+        documents.append({"id": key, "filename": key, "format": "html", "selector": "article",
+                          "sha256": hashlib.sha256(content).hexdigest()})
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"pilot_ids": ["first"], "documents": documents}))
+    pilot = ingest(manifest)
+    original = pilot.read_bytes()
+    expanded = ingest(manifest, expanded=True)
+    assert [json.loads(line)["document_id"] for line in expanded.read_bytes().splitlines()] == [
+        "first", "second"
+    ]
+    assert pilot.read_bytes() == original
+    assert json.loads(original)["document_id"] == "first"
 
 
 def test_pdf_blocks_follow_page_order_and_resolve_to_text():

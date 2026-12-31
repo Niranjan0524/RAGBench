@@ -1,4 +1,5 @@
 {
+  "pilot_ids": ["q4_fy26_release", "feed_ranking"],
   "documents": [
     {
       "id": "q4_fy26_release",
@@ -22,6 +23,40 @@
       "content_selector": "[data-selectable-paragraph]",
       "min_body_chars": 1000,
       "sha256": "e271875986bd53ece07d2af55591b0ee74d7ca6d7e04cfe81f3be092b74c65f0"
+    },
+    {
+      "id": "q4_fy26_letter",
+      "title": "Swiggy Q4 FY26 shareholders’ letter",
+      "url": "https://www.swiggy.com/corporate/wp-content/uploads/2026/05/Q4-FY2026-Shareholder-letter.pdf",
+      "retrieved_on": "2026-12-31",
+      "format": "pdf",
+      "filename": "q4_fy26_letter.pdf",
+      "sha256": "f78230852c35aaa9114bcc6a203212d37f8fb4353e3246f4abf6ef33acc19389",
+      "pages": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+      "image_only_pages": [1],
+      "excluded_images": "Cover, metric cards on page 4 and bar charts on pages 6–8",
+      "footer_top": 733,
+      "tables": [
+        {"page": 5, "top": 86, "bottom": 252, "section": "Swiggy Platform", "rows": 5},
+        {"page": 5, "top": 330, "bottom": 435, "section": "Swiggy Platform / Key operating highlights", "rows": 4},
+        {"page": 6, "top": 520, "bottom": 605, "section": "Food delivery", "rows": 3},
+        {"page": 7, "top": 429, "bottom": 631, "section": "Quick commerce", "rows": 9},
+        {"page": 8, "top": 522, "bottom": 585, "section": "Out-of-Home Consumption", "rows": 2},
+        {"page": 9, "top": 121, "bottom": 225, "section": "Supply Chain & Distribution", "rows": 4},
+        {"page": 9, "top": 279, "bottom": 381, "section": "Platform Innovations", "rows": 4}
+      ]
+    },
+    {
+      "id": "delivery_eta",
+      "title": "Solving Regional Consistency of Delivery ETA with a Deep Probabilistic Framework",
+      "url": "https://medium.com/swiggy-bytes/solving-regional-consistency-of-delivery-eta-with-a-deep-probabilistic-framework-8d82d6abdf41",
+      "retrieved_on": "2026-12-31",
+      "format": "html",
+      "filename": "delivery_eta.html",
+      "selector": "article",
+      "content_selector": "[data-selectable-paragraph]",
+      "min_body_chars": 10000,
+      "sha256": "170cd2a8261d0de040bd9dcf2f4766cf2c4905a277e8bbbff821859f3ef51bbe"
     }
   ]
 }

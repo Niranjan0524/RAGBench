@@ -48,6 +48,29 @@ def test_page_and_document_boundaries(tokenizer):
     assert [c.ranges[0].block_id for c in chunks] == ["a", "b", "c"]
 
 
+def test_standalone_wordpiece_recount_preserves_tail():
+    vocab = {"[UNK]": 0, "a": 1, "##bc": 2, "b": 3, "##c": 4, "x": 5}
+    tokenizer = Tokenizer(models.WordPiece(vocab, unk_token="[UNK]"))
+    tokenizer.pre_tokenizer = pre_tokenizers.WhitespaceSplit()
+    chunks = fixed_windows([block("a", "x abc x x x")], tokenizer, 3, 1)
+    assert [c.text for c in chunks] == ["x abc", "bc x", "x x x"]
+    assert all(c.tokens == len(tokenizer.encode(c.text).ids) <= 3 for c in chunks)
+
+
+def test_table_rows_are_never_fragmented_or_duplicated(tokenizer):
+    blocks = [block(str(i), "red blue") for i in range(5)]
+    for i, b in enumerate(blocks, 1):
+        b["locator"]["page_block"] = i
+    for row in blocks[1:4]:
+        row["locator"]["table"] = 1
+    chunks = fixed_windows(blocks, tokenizer, 4, 1)
+    assert len({c.id for c in chunks}) == 4
+    assert [c.tokens for c in chunks] == [2, 4, 2, 2]
+    assert [r.block_id for c in chunks for r in c.ranges] == ["0", "1", "2", "3", "4"]
+    with pytest.raises(ValueError, match="row exceeds"):
+        fixed_windows(blocks, tokenizer, 1, 0)
+
+
 @pytest.mark.parametrize(("size", "overlap"), [(2, 2), (120, -1), (257, 30)])
 def test_invalid_windows(tokenizer, size, overlap):
     with pytest.raises(ValueError):

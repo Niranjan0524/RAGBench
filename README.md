@@ -2,7 +2,7 @@
 
 RAGBench is a Python project for testing how retrieval changes affect evidence quality, answer correctness, groundedness and relevance.
 
-The local pilot extracts PDF and HTML text, checks ten development questions against that snapshot and compares two BM25 retrieval configurations. Generation and LangSmith integration are planned. See the [implementation plan](PLAN.md) and [task checklist](TASKS.md).
+The local pilot extracts PDF and HTML text, checks ten development questions against that snapshot and compares two BM25 retrieval configurations. A separate four-document corpus is ready for annotation. Generation and LangSmith integration are planned. See the [implementation plan](PLAN.md) and [task checklist](TASKS.md).
 
 ## Quick start
 
@@ -64,6 +64,39 @@ uv run --offline --locked python -m ragbench.verify_sources
 
 The command exits with a failure if either file is missing, unreadable or changed. It never downloads or overwrites files. Browser-generated HTML can change between saves even if the article reads the same. For identical runs, reuse the original snapshots. Treat different bytes as a new snapshot and review the content before updating the manifest.
 
+## Profile the expanded corpus
+
+The manifest's `pilot_ids` keeps the original two-document benchmark reproducible. The `expand` command uses all four snapshots. Save these additional sources using the same PDF and browser download steps.
+
+| Source | Local snapshot | Scope |
+|---|---|---|
+| [Shareholders’ letter](https://www.swiggy.com/corporate/wp-content/uploads/2026/05/Q4-FY2026-Shareholder-letter.pdf) | `data/raw/q4_fy26_letter.pdf` | Physical pages 1–10, including seven text tables on pages 5–9 |
+| [Regional consistency of delivery ETA](https://medium.com/swiggy-bytes/solving-regional-consistency-of-delivery-eta-with-a-deep-probabilistic-framework-8d82d6abdf41) | `data/raw/delivery_eta.html` | Article text from the title through references |
+
+With the tokenizer already cached, run the following from the repository root.
+
+```sh
+uv run --offline --locked python -m ragbench.cli expand
+```
+
+The command verifies all four files and writes `blocks.jsonl`, `blocks.meta.json` and `profile.json` under `data/processed/expanded/`. It leaves the pilot blocks and labels untouched. The profile counts whitespace-separated terms containing at least one letter or digit, including repeated table context.
+
+| Source | Blocks | Words | 180-token chunks | 120-token chunks |
+|---|---:|---:|---:|---:|
+| Press release | 23 | 890 | 10 | 15 |
+| Feed ranking | 44 | 1,629 | 15 | 25 |
+| Shareholders’ letter | 81 | 2,210 | 38 | 53 |
+| Delivery ETA | 86 | 2,427 | 23 | 39 |
+| **Total** | **234** | **7,156** | **86** | **132** |
+
+For the 180-token index, 9 of 10 development questions produced more than 20 positive BM25 matches. All 10 did for the 120-token index. A top-20 cutoff therefore removes candidates for most queries. This supports keeping the corpus at four sources. Positive scores measure keyword matches only. Retrieval quality needs new judgments because the added documents can contain other valid evidence.
+
+### Table extraction and limits
+
+The letter uses single-column prose and multi-column tables. The manifest records the reviewed vertical bounds and section of each table. The parser reads rows top to bottom, pairs cells left to right with quarter headers, and checks row counts and horizontal alignment. Each record retains the label, unit, signed values, physical page, row, header and cell coordinates. Growth rows carry the parent metric. Table regions are excluded from prose.
+
+Table chunks pack complete rows from one table without overlap. Oversized rows fail explicitly. Prose windows use the requested overlap in source tokens and are recounted independently to handle WordPiece boundaries. The image-only cover, metric cards, charts and article figures are excluded. Other layouts will need separate review.
+
 ## Extract the pilot text
 
 After saving both snapshots, run the following from the repository root.
@@ -84,7 +117,7 @@ The command verifies the source hashes, then writes two local files under `data/
 | `q4_fy26_release:p1-b2` | Open physical PDF page 1 and look at its second block. The bounding box uses PDF points in left, top, right, bottom order measured from the top left. Pass it directly to `pdfplumber`'s `page.crop()`. |
 | `feed_ranking:e14` | In the saved article, look up the locator's HTML anchor ID. The fallback is the 14th heading, paragraph or list item counted together in original document order before filtering, starting at 1. |
 
-The PDF reader targets single-column text. It joins wrapped lines and separates bullets. The reviewed `footer_top` cutoff excludes the repeated corporate footer. Complex tables, multiple columns and OCR are outside this pilot.
+The pilot PDF reader joins wrapped lines and separates bullets. The reviewed `footer_top` cutoff excludes the repeated corporate footer. Table extraction is enabled only for explicitly marked regions in the expanded corpus.
 
 For the saved Medium page, the manifest selects author content, excludes page controls and requires at least 1,000 body characters to catch truncated downloads. The reader treats fully bold paragraphs as section headings and skips captions and image-only material. Questions must be supported by extracted text.
 

@@ -43,9 +43,11 @@ The pilot received a second source check by Codex. It still needs human review b
 
 ### Expand the corpus
 
-- [ ] **1.12** Add PDF pages 1–10 of the shareholder letter and the ETA article. Update the manifest, verify the selected boundaries and count extracted blocks, words and chunks.
-- [ ] **1.13** Check multi-column reading order. Extract tables separately with row labels, periods, signs, units and page coordinates. Inspect every cell used as evidence against the PDF.
-- [ ] **1.14** Check that the corpus is large enough to make top-20 retrieval meaningful. If needed, add one reserve article before freezing the source set.
+- [x] **1.12** Add PDF pages 1–10 of the shareholder letter and the ETA article. Update the manifest, verify the selected boundaries and count extracted blocks, words and chunks.
+- [x] **1.13** Check multi-column reading order. Extract tables separately with row labels, periods, signs, units and page coordinates. Inspect every cell used as evidence against the PDF.
+- [x] **1.14** Check that the corpus is large enough to make top-20 retrieval meaningful. If needed, add one reserve article before freezing the source set.
+
+The [expanded corpus profile](README.md#profile-the-expanded-corpus) supports keeping four documents. Recheck evidence alternatives and negatives before scoring this version.
 
 ### Label and review in batches
 

@@ -5,8 +5,14 @@ import json
 from pathlib import Path
 
 
-def load_documents(manifest: Path) -> list[dict]:
-    documents = json.loads(manifest.read_text(encoding="utf-8"))["documents"]
+def load_documents(manifest: Path, *, expanded: bool = False) -> list[dict]:
+    config = json.loads(manifest.read_text(encoding="utf-8"))
+    documents = config["documents"]
+    if not expanded and "pilot_ids" in config:
+        ids = config["pilot_ids"]
+        documents = [doc for doc in documents if doc["id"] in ids]
+        if [doc["id"] for doc in documents] != ids:
+            raise ValueError("Missing or reordered pilot sources")
     if not documents:
         raise ValueError("The source manifest is empty")
     return documents

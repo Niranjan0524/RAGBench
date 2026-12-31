@@ -5,13 +5,14 @@ import hashlib
 import json
 import platform
 import subprocess
+from collections import Counter
 from dataclasses import asdict
 from datetime import datetime, timezone
 from importlib.metadata import version
 from pathlib import Path
 
 from . import chunking, evaluate
-from .gold import validate_gold
+from .gold import load_labels, validate_gold
 from .ingest import ingest
 from .retrieval import lexical
 
@@ -118,15 +119,57 @@ def pilot(data: Path, output: Path, tokenizer):
     print(summary, f"Saved to {output}", sep="\n")
 
 
+def expand(data: Path, tokenizer):
+    """Profile the candidate corpus without applying the pilot's old judgments."""
+    path = ingest(data / "manifest.json", expanded=True)
+    payload = path.read_bytes()
+    blocks = [json.loads(line) for line in payload.splitlines()]
+    docs = {}
+    for block in blocks:
+        stats = docs.setdefault(block["document_id"], Counter())
+        stats["blocks"] += 1
+        # Exclude standalone bullets and table delimiters from the word count.
+        stats["words"] += sum(any(c.isalnum() for c in word) for word in block["text"].split())
+        if block["kind"] == "table_row":
+            stats["rows"] += 1
+            stats["cells"] += len(block["cells"])
+
+    _, labels, _ = load_labels(data)
+    queries = [q for q in labels if q.split == "dev"]
+    profile = {
+        "blocks_sha256": hashlib.sha256(payload).hexdigest(),
+        "documents": docs, "candidate_limit": LIMIT, "windows": {},
+    }
+    source_by_block = {block["block_id"]: block["document_id"] for block in blocks}
+    for size in SIZES:
+        chunks = chunking.fixed_windows(blocks, tokenizer, size, OVERLAP)
+        index = lexical.BM25(chunks)
+        # Probe with the existing development questions only. New evidence is unlabeled.
+        counts = {q.id: len(index.search(q.question, len(chunks))) for q in queries}
+        profile["windows"][size] = {
+            "chunks": len(chunks),
+            "positive_matches": counts,
+            "queries_over_limit": sum(n > LIMIT for n in counts.values()),
+        }
+        for chunk in chunks:
+            docs[source_by_block[chunk.ranges[0].block_id]][f"chunks_{size}"] += 1
+    profile["totals"] = sum(docs.values(), Counter())
+    write_json(path.parent / "profile.json", profile)
+    print(json.dumps(profile, indent=2))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["prepare", "pilot"])
+    parser.add_argument("command", choices=["prepare", "pilot", "expand"])
     args = parser.parse_args()
     if args.command == "prepare":
         chunking.load_tokenizer(download=True)
         print(f"Verified {chunking.TOKENIZER_PATH}")
         return
     tokenizer = chunking.load_tokenizer()
+    if args.command == "expand":
+        expand(Path("data"), tokenizer)
+        return
     ingest(Path("data/manifest.json"))
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     pilot(Path("data"), Path("runs") / f"pilot-{stamp}", tokenizer)
