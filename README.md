@@ -2,7 +2,7 @@
 
 RAGBench is a Python project for testing how retrieval changes affect evidence quality, answer correctness, groundedness and relevance.
 
-The current setup includes a Python package, a locked environment and two fictional documents for offline tests. The retrieval pipeline, generation and LangSmith integration are planned. See the [implementation plan](PLAN.md) and [task checklist](TASKS.md).
+The current pipeline verifies local PDF and HTML snapshots and extracts traceable text blocks. The retrieval pipeline, generation and LangSmith integration are planned. See the [implementation plan](PLAN.md) and [task checklist](TASKS.md).
 
 ## Quick start
 
@@ -31,6 +31,32 @@ uv run --offline --locked python -m ragbench.verify_sources
 ```
 
 The command exits with a failure if either file is missing, unreadable or changed. It never downloads or overwrites files. Browser-generated HTML can change between saves even if the article reads the same. For identical runs, reuse the original snapshots. Treat different bytes as a new snapshot and review the content before updating the manifest.
+
+## Extract the pilot text
+
+After saving both snapshots, run the following from the repository root.
+
+```sh
+uv run --offline --locked python -m ragbench.ingest
+```
+
+The command verifies the source hashes, then writes two local files under `data/processed/`.
+
+- `blocks.jsonl` contains one record per text block in document order. Each has a document ID, block ID, position, kind, normalized text, text checksum and source locator.
+- `blocks.meta.json` records the source settings, parser versions, block count and checksum of the complete JSONL file.
+
+### Trace a passage back to its source
+
+| Example block | How to locate the original |
+|---|---|
+| `q4_fy26_release:p1-b2` | Open physical PDF page 1 and look at its second block. The bounding box uses PDF points in left, top, right, bottom order measured from the top left. Pass it directly to `pdfplumber`'s `page.crop()`. |
+| `feed_ranking:e14` | In the saved article, look up the locator's HTML anchor ID. The fallback is the 14th heading, paragraph or list item counted together in original document order before filtering, starting at 1. |
+
+The PDF reader targets single-column text. It joins wrapped lines and separates bullets. The reviewed `footer_top` cutoff excludes the repeated corporate footer. Complex tables, multiple columns and OCR are outside this pilot.
+
+For the saved Medium page, the manifest selects author content, excludes page controls and requires at least 1,000 body characters to catch truncated downloads. The reader treats fully bold paragraphs as section headings and skips captions and image-only material. Questions must be supported by extracted text.
+
+IDs describe locations within a frozen snapshot. Before reusing labels after a source or parser change, compare the block text hashes. Later evidence offsets will refer to the stored text, which has whitespace runs replaced by single spaces.
 
 ## Sample documents
 

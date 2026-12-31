@@ -26,9 +26,9 @@ See [PLAN.md](PLAN.md) for the hybrid architecture, source links, scoring rules 
 ### Ingest two pilot sources
 
 - [x] **1.4** Save the Q4 FY26 release and feed-ranking article locally. Record document IDs, URLs, retrieval dates, selected pages and file hashes in a manifest.
-- [ ] **1.5** Extract PDF text with physical page numbers and coordinates. Compare reading order against both original pages.
-- [ ] **1.6** Extract article headings, paragraphs and lists. Check that navigation, comments and promotions are absent. Reject empty extractions.
-- [ ] **1.7** Save ordered text blocks with stable IDs, source locators and text hashes. Verify that a selected passage resolves back to the original page or paragraph.
+- [x] **1.5** Extract PDF text with physical page numbers and coordinates. Compare reading order against both original pages.
+- [x] **1.6** Extract article headings, paragraphs and lists. Check that navigation, comments and promotions are absent. Reject empty extractions.
+- [x] **1.7** Save ordered text blocks with stable IDs, source locators and text hashes. Verify that a selected passage resolves back to the original page or paragraph.
 
 ### Create ten development questions
 

@@ -5,17 +5,24 @@ import json
 from pathlib import Path
 
 
-def verify_sources(manifest: Path) -> bool:
+def load_documents(manifest: Path) -> list[dict]:
     documents = json.loads(manifest.read_text(encoding="utf-8"))["documents"]
     if not documents:
         raise ValueError("The source manifest is empty")
+    return documents
 
+
+def verify_sources(manifest: Path) -> bool:
+    return verify_documents(load_documents(manifest), manifest.parent / "raw")
+
+
+def verify_documents(documents: list[dict], raw: Path) -> bool:
     success = True
     for document in documents:
         filename = document["filename"]
         if not filename or Path(filename).name != filename:
             raise ValueError(f"Expected a filename under data/raw, got {filename!r}")
-        path = manifest.parent / "raw" / filename
+        path = raw / filename
         try:
             with path.open("rb") as source:
                 digest = hashlib.file_digest(source, "sha256").hexdigest()
