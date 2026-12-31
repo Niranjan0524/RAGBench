@@ -37,7 +37,9 @@ class BM25:
         self.index.index(tokens, show_progress=False)
 
     def search(self, question: str, limit: int = 20) -> list[Hit]:
-        query = terms(question)
+        return self.search_terms(terms(question), limit)
+
+    def search_terms(self, query: list[str], limit: int = 20) -> list[Hit]:
         if not query or limit <= 0:
             return []
         scores = self.index.get_scores(query)

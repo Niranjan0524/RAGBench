@@ -7,15 +7,28 @@ requires-python = ">=3.11,<3.12"
 dependencies = [
     "beautifulsoup4>=4.12,<5",
     "bm25s>=0.2,<1",
+    "numpy>=1.26,<3",
     "pdfplumber>=0.11,<0.12",
     "pydantic>=2.10,<3",
     "tokenizers>=0.21,<1",
 ]
 
 [project.optional-dependencies]
+dense = [
+    "sentence-transformers>=5.1,<6",
+    "torch>=2.6,<3",
+]
 langsmith = [
     "langsmith>=0.18.4,<1",
 ]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [dependency-groups]
 dev = ["pytest>=8,<10"]
