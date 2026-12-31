@@ -2,14 +2,17 @@
 
 import hashlib
 import json
+import shutil
 
 import pytest
 from tokenizers import Tokenizer, models, pre_tokenizers
 
 from ragbench.chunking import Chunk, SourceRange, fixed_windows, load_tokenizer
+from ragbench import cli, reference
 from ragbench.cli import pilot
 from ragbench.ingest import ingest
 from ragbench.retrieval.lexical import BM25, terms
+from ragbench.schemas import Corpus, Passage, Question
 
 
 @pytest.fixture
@@ -138,3 +141,82 @@ def test_pilot_from_html_to_report_keeps_answers_out_of_retrieval(tmp_path, toke
         grades = json.loads((original / "grades.json").read_bytes())
         assert grades["q"]["matches"]["color"]["passage_ids"] == ["color"]
     assert "Recall@5" in (tmp_path / "red/comparison.md").read_text(encoding="utf-8")
+
+
+@pytest.fixture
+def regression_run(tmp_path, tokenizer, monkeypatch):
+    # Use synthetic inputs so this test never needs private sources or a network.
+    corpus = Corpus(version="sample", blocks_sha256="0" * 64)
+    text = "Blue depot"
+    blocks = {"b": block("b", text)}
+    passage = Passage(id="p", document_id="doc", block_id="b", start=0, end=4,
+                      span_sha256=hashlib.sha256(b"Blue").hexdigest())
+    question = Question.model_validate_json(json.dumps({
+        "id": "one", "corpus_version": "sample", "split": "regression", "family_id": "colors",
+        "question": "Depot color?", "answerable": True, "category": "factual", "tags": [],
+        "expected_answer": {"text": "Blue"},
+        "evidence_groups": [{"fact": "Blue is the color", "any_of": ["p"]}],
+        "review": {"status": "verified", "date": "2026-01-01", "reviewer": "fixture",
+                   "notes": "Private annotation"},
+    }))
+    negative = question.model_copy(update={
+        "id": "two", "question": "Depot age?", "family_id": "age", "category": "unanswerable",
+        "answerable": False, "expected_answer": None, "evidence_groups": [],
+    })
+    dev = question.model_copy(update={"id": "dev", "split": "dev"})
+    regression = [question, negative]
+
+    def labels(data, *, expanded):
+        assert expanded
+        return corpus, [dev, *regression], {"p": passage}, blocks
+
+    monkeypatch.setattr(cli, "validate_gold", labels)
+    (tmp_path / "gold/v1").mkdir(parents=True)
+    for name in ("manifest.json", "gold/v1/corpus.json", "gold/v1/splits.json",
+                 "gold/v1/questions.jsonl", "gold/v1/evidence.jsonl"):
+        (tmp_path / name).write_bytes(b"fixture")
+    output = tmp_path / "run"
+    cli.baseline(tmp_path, output, tokenizer)
+    return output, regression
+
+
+def test_baseline_exports_only_regression_ranges_and_scores(regression_run):
+    output, questions = regression_run
+    folder = output / "verified"
+    manifest = json.loads((folder / "manifest.json").read_bytes())
+    assert manifest["split"] == "regression"
+    assert manifest["sizes"] == [180]
+    assert manifest["identical_runs"] == 2
+    assert manifest["answerable"] == manifest["unanswerable"] == 1
+    assert manifest["means"]["180"]["Recall@5"] == 1
+    for name, digest in manifest["artifacts_sha256"].items():
+        payload = (folder / name).read_bytes()
+        assert hashlib.sha256(payload).hexdigest() == digest
+        assert b"Blue" not in payload and b"Depot" not in payload and b"annotation" not in payload
+    chunk = json.loads((folder / "chunks.jsonl").read_bytes())
+    assert chunk["ranges"] == [{"block_id": "b", "start": 0, "end": 10}]
+    rows = list(map(json.loads, (folder / "results.jsonl").read_bytes().splitlines()))
+    assert [r["id"] for r in rows] == [q.id for q in questions]
+    assert rows[0]["ranking"][0]["chunk_id"] == chunk["id"]
+    assert rows[0]["first_ranks"] == [1]
+    assert rows[1]["ranking"] and rows[1]["metrics"] is None
+
+
+@pytest.mark.parametrize("name", ["chunks", "rankings", "grades"])
+def test_repeat_drift_prevents_export(regression_run, tmp_path, name):
+    output, questions = regression_run
+    changed = tmp_path / "changed"
+    for run in ("first", "repeat"):
+        shutil.copytree(output / run, changed / run)
+    path = changed / "repeat" / f"{name}.json"
+    payload = path.read_bytes()
+    if name == "rankings":
+        # A change in a raw retrieval score can leave all aggregate grades unchanged.
+        rankings = json.loads(payload)
+        rankings["one"][0]["score"] += 0.1
+        cli.write_json(path, rankings)
+    else:
+        path.write_bytes(b"{}")
+    with pytest.raises(ValueError, match=f"repeat differs in {name}"):
+        reference.verify_and_export(changed, questions)
+    assert not (changed / "verified").exists()

@@ -1,4 +1,4 @@
-"""Run the two local BM25 development experiments and compare saved rankings."""
+"""Prepare the corpus, compare pilot runs and reproduce the BM25 reference."""
 
 import argparse
 import hashlib
@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from importlib.metadata import version
 from pathlib import Path
 
-from . import chunking, evaluate
+from . import chunking, evaluate, reference
 from .gold import load_labels, validate_gold
 from .ingest import ingest
 from .retrieval import lexical
@@ -23,7 +23,7 @@ LIMIT = 20
 
 def write_json(path, value):
     path.write_text(json.dumps(value, indent=2, ensure_ascii=False, allow_nan=False) + "\n",
-                    encoding="utf-8")
+                    encoding="utf-8", newline="\n")
 
 
 def git_revision():
@@ -33,6 +33,24 @@ def git_revision():
         ).strip()
     except (OSError, subprocess.CalledProcessError):
         return None
+
+
+def run_manifest(data, corpus, split, inputs, counts, means):
+    return {
+        "git_commit": git_revision(), "python": platform.python_version(),
+        "platform": platform.platform(), "device": "cpu",
+        "lock_sha256": hashlib.sha256(Path("uv.lock").read_bytes()).hexdigest(),
+        "corpus": corpus.model_dump(), "split": split,
+        "scoring_version": evaluate.SCORING_VERSION,
+        "inputs_sha256": {f: hashlib.sha256((data / f).read_bytes()).hexdigest() for f in inputs},
+        "tokenizer": chunking.MODEL, "revision": chunking.REVISION,
+        "tokenizer_sha256": chunking.TOKENIZER_SHA256,
+        "sizes": list(counts), "overlap": OVERLAP, "chunk_counts": counts,
+        "bm25s": version("bm25s"), "bm25": lexical.SETTINGS,
+        "term_pattern": lexical.TERMS.pattern, "stopwords": sorted(lexical.STOPWORDS),
+        "limit": LIMIT, "cutoffs": evaluate.CUTOFFS, "budget": evaluate.BUDGET,
+        "means": means,
+    }
 
 
 def run_arm(folder, chunks, questions, passages):
@@ -100,23 +118,33 @@ def pilot(data: Path, output: Path, tokenizer):
     deltas = evaluate.compare(grades[180], grades[120])
     write_json(output / "deltas.json", deltas)
     inputs = ["manifest.json", "gold/questions.jsonl", "gold/evidence.jsonl"]
-    write_json(output / "manifest.json", {
-        "git_commit": git_revision(), "python": platform.python_version(),
-        "platform": platform.platform(), "device": "cpu",
-        "lock_sha256": hashlib.sha256(Path("uv.lock").read_bytes()).hexdigest(),
-        "corpus": corpus.model_dump(), "split": "dev",
-        "inputs_sha256": {f: hashlib.sha256((data / f).read_bytes()).hexdigest() for f in inputs},
-        "tokenizer": chunking.MODEL, "revision": chunking.REVISION,
-        "tokenizer_sha256": chunking.TOKENIZER_SHA256,
-        "sizes": SIZES, "overlap": OVERLAP, "chunk_counts": counts,
-        "bm25s": version("bm25s"), "bm25": lexical.SETTINGS,
-        "term_pattern": lexical.TERMS.pattern, "stopwords": sorted(lexical.STOPWORDS),
-        "limit": LIMIT, "cutoffs": evaluate.CUTOFFS, "budget": evaluate.BUDGET,
-        "means": {size: evaluate.averages(arm) for size, arm in grades.items()},
-    })
+    means = {size: evaluate.averages(arm) for size, arm in grades.items()}
+    write_json(output / "manifest.json", run_manifest(data, corpus, "dev", inputs, counts, means))
     summary = report(questions, counts, grades[180], grades[120], deltas)
     (output / "comparison.md").write_text(summary, encoding="utf-8")
     print(summary, f"Saved to {output}", sep="\n")
+
+
+def baseline(data: Path, output: Path, tokenizer):
+    """Run the frozen regression split twice. Never overwrite an accepted reference."""
+    corpus, labels, passages, blocks = validate_gold(data, expanded=True)
+    questions = [q for q in labels if q.split == "regression"]
+    if not any(q.answerable for q in questions):
+        raise ValueError("No answerable regression questions")
+    output.mkdir(parents=True, exist_ok=False)
+    size = 180
+    for name in ("first", "repeat"):
+        chunks = chunking.fixed_windows(blocks.values(), tokenizer, size, OVERLAP)
+        run_arm(output / name, chunks, questions, passages)
+
+    inputs = ["manifest.json", "gold/v1/corpus.json", "gold/v1/splits.json",
+              "gold/v1/questions.jsonl", "gold/v1/evidence.jsonl"]
+    stats = reference.verify_and_export(output, questions)
+    means = stats.pop("means")
+    manifest = run_manifest(data, corpus, "regression", inputs, {size: len(chunks)}, {size: means})
+    write_json(output / "verified/manifest.json", manifest | stats)
+    print(f"Identical results for {len(questions)} regression queries across two runs.")
+    print(json.dumps(means, indent=2), f"Saved to {output}", sep="\n")
 
 
 def expand(data: Path, tokenizer):
@@ -144,7 +172,7 @@ def expand(data: Path, tokenizer):
     for size in SIZES:
         chunks = chunking.fixed_windows(blocks, tokenizer, size, OVERLAP)
         index = lexical.BM25(chunks)
-        # Probe with the existing development questions only. New evidence is unlabeled.
+        # Profile with the original pilot questions only.
         counts = {q.id: len(index.search(q.question, len(chunks))) for q in queries}
         profile["windows"][size] = {
             "chunks": len(chunks),
@@ -160,7 +188,7 @@ def expand(data: Path, tokenizer):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["prepare", "pilot", "expand"])
+    parser.add_argument("command", choices=["prepare", "pilot", "expand", "baseline"])
     args = parser.parse_args()
     if args.command == "prepare":
         chunking.load_tokenizer(download=True)
@@ -170,8 +198,12 @@ def main():
     if args.command == "expand":
         expand(Path("data"), tokenizer)
         return
-    ingest(Path("data/manifest.json"))
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    if args.command == "baseline":
+        ingest(Path("data/manifest.json"), expanded=True)
+        baseline(Path("data"), Path("runs") / f"baseline-{stamp}", tokenizer)
+        return
+    ingest(Path("data/manifest.json"))
     pilot(Path("data"), Path("runs") / f"pilot-{stamp}", tokenizer)
 
 
