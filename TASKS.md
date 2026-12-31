@@ -89,12 +89,14 @@ The [v1 reference](README.md#reproduce-the-bm25-baseline) reproduced exactly acr
 
 ## 3. Integrate LangSmith
 
-- [ ] **3.1** Add the SDK behind an explicit export setting. Load credentials from the environment. Test that the default path makes no hosted calls.
-- [ ] **3.2** Define which fields can leave the machine. Test redaction of raw text, credentials, private labels and holdout examples, including nested traces.
-- [ ] **3.3** Map the original fixture to a versioned LangSmith dataset. Reuse stable local-to-hosted example IDs on repeat runs. Keep permitted development and regression exports separate.
+- [x] **3.1** Add the SDK behind an explicit export setting. Load credentials from the environment. Test that the default path makes no hosted calls.
+- [x] **3.2** Define which fields can leave the machine. Test redaction of raw text, credentials, private labels and holdout examples, including nested traces.
+- [x] **3.3** Map the original fixture to a versioned LangSmith dataset. Reuse stable local-to-hosted example IDs on repeat runs. Keep permitted development and regression exports separate.
 - [ ] **3.4** Trace retrieval per question. Attach configuration, local run ID, source version, stage timings, ranks and per-query retrieval metrics.
 - [ ] **3.5** Compare both BM25 configurations on the same examples in LangSmith. Check local and hosted scores against each other and identify a changed query.
 - [ ] **3.6** Simulate missing credentials, failed uploads and retries. Verify that local results survive and retries avoid duplicate examples.
+
+The [dataset exporter](README.md#optional-langsmith-datasets) was tested offline with simulated hosted responses. Dataset retries are covered. Live workspace verification, tracing and failure tests for experiment uploads remain pending.
 
 **Done when** one question can be traced across two experiments and the local benchmark still runs with export disabled.
 

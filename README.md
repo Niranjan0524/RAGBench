@@ -2,7 +2,7 @@
 
 RAGBench is a Python project for testing how retrieval changes affect evidence quality, answer correctness, groundedness and relevance.
 
-The [v1 benchmark](#check-the-v1-golden-dataset) has 50 AI-reviewed questions across four documents. The [BM25 baseline](#reproduce-the-bm25-baseline) measures retrieval on 20 regression questions. The original ten-question pilot compares two window sizes. Generation and LangSmith integration are planned. See the [implementation plan](PLAN.md) and [task checklist](TASKS.md).
+The [v1 benchmark](#check-the-v1-golden-dataset) has 50 AI-reviewed questions across four documents. The [BM25 baseline](#reproduce-the-bm25-baseline) measures retrieval on 20 regression questions. The original ten-question pilot compares two window sizes. [LangSmith dataset export](#optional-langsmith-datasets) is opt-in. Hosted experiment tracing and answer generation are planned. See the [implementation plan](PLAN.md) and [task checklist](TASKS.md).
 
 ## Quick start
 
@@ -14,6 +14,34 @@ uv run --locked pytest -q
 ```
 
 The first sync uses Python 3.11 and creates an isolated `.venv` with the versions in `uv.lock`. After setup, run `uv run --offline --locked pytest -q` without network access. No model downloads, API keys or LangSmith account are needed for these tests.
+
+## Optional LangSmith datasets
+
+Benchmark runs stay local. Even when the environment contains a LangSmith API key or tracing flag, RAGBench requires an explicit `--upload` to sync examples. Preview the payload without the SDK, credentials or original snapshots.
+
+```sh
+uv run --offline --locked python -m ragbench.langsmith_export
+uv run --offline --locked python -m ragbench.langsmith_export --dataset regression
+```
+
+| Dataset | Uploaded example fields |
+|---|---|
+| `fixture` (default) | Three original Parcel Finch question IDs, questions, reference answers and answerability flags |
+| `dev` | The 20 public development question IDs only |
+| `regression` | The 20 public regression question IDs only |
+
+The fixture covers express deliveries, a question requiring the dispatch guide and quarterly report, and a missing fuel cost. The exporter rejects holdout selection. It builds fresh examples from the selected dataset and never uploads a file supplied on the command line.
+
+To sync the fixture, review the [LangSmith workspace usage and retention settings](https://docs.langchain.com/langsmith/usage-and-billing), set `LANGSMITH_API_KEY` in your shell environment and run the following commands. Keep the key out of source files, command arguments and Git.
+
+```sh
+uv sync --locked --extra langsmith
+uv run --locked --extra langsmith python -m ragbench.langsmith_export --dataset fixture --upload
+```
+
+Each split has a separate versioned dataset name. The revision comes from the fictional examples or the frozen v1 manifest. The [exporter](src/ragbench/langsmith_export.py) uses the [LangSmith dataset API](https://docs.langchain.com/langsmith/manage-datasets-programmatically) to check existing examples and create only missing IDs. It stops on conflicting content. After a successful read-back, `runs/langsmith/` stores the dataset ID and example ID mapping locally. If a connection drops, retry the same command. Existing local benchmarks remain available throughout.
+
+This step syncs datasets only. The trace filter allows known question and chunk IDs, stage names, durations, ranking scores and retrieval metrics. It checks nested stages and drops free text, credentials and label metadata. Sending traces and comparing experiments are separate steps.
 
 ## Reproduce the BM25 baseline
 
