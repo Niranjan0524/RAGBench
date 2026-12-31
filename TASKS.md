@@ -53,13 +53,15 @@ The [expanded corpus profile](README.md#profile-the-expanded-corpus) supports ke
 
 The targets include the pilot questions. Count each question once by its primary category. Use tags to capture overlaps. Prefer a smaller verified set if the documents cannot support enough distinct questions.
 
-- [ ] **1.15** Reach 10 factual and 10 numerical questions. Check that every financial answer identifies the right segment, period and unit.
-- [ ] **1.16** Reach 8 semantic and 7 technical questions. Check that paraphrases preserve the original meaning and technical answers have sufficient supporting text.
-- [ ] **1.17** Create 5 cross-document questions. Require distinct evidence from both sources and confirm that one source alone cannot answer the whole question.
-- [ ] **1.18** Reach 10 unanswerable questions. Recheck pilot negatives against the expanded corpus and replace any that have become answerable.
-- [ ] **1.19** Review every question against the source again. Find alternate evidence, confirm offsets and record reviewer, date and status. Remove duplicates and unresolved cases.
-- [ ] **1.20** Group related questions by fact family. Assign approximately 20 development, 20 regression and 10 holdout questions, with roughly 20% negatives per split. Keep the pilot in development.
-- [ ] **1.21** Validate that no family crosses splits, no draft enters scoring and all evidence resolves. Freeze the corpus, labels, split manifest and scoring version. Keep the holdout outside routine runs.
+- [x] **1.15** Reach 10 factual and 10 numerical questions. Check that every financial answer identifies the right segment, period and unit.
+- [x] **1.16** Reach 8 semantic and 7 technical questions. Check that paraphrases preserve the original meaning and technical answers have sufficient supporting text.
+- [x] **1.17** Create 5 cross-document questions. Require distinct evidence from both sources and confirm that one source alone cannot answer the whole question.
+- [x] **1.18** Reach 10 unanswerable questions. Recheck pilot negatives against the expanded corpus and replace any that have become answerable.
+- [x] **1.19** Review every question against the source again. Find alternate evidence, confirm offsets and record reviewer, date and status. Remove duplicates and unresolved cases.
+- [x] **1.20** Group related questions by fact family. Assign approximately 20 development, 20 regression and 10 holdout questions, with roughly 20% negatives per split. Keep the pilot in development.
+- [x] **1.21** Validate that no family crosses splits, no draft enters scoring and all evidence resolves. Freeze the corpus, labels, split manifest and scoring version. Keep the holdout outside routine runs.
+
+The [v1 golden dataset](README.md#check-the-v1-golden-dataset) passed AI source review and a local integrity audit. The 10 private questions have never been scored. Human review is pending.
 
 **Done when** every scored question has verified evidence or an explicit negative review, and related facts stay within one split.
 

@@ -1,10 +1,12 @@
 import hashlib
 import json
+from collections import Counter
 from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
 
+from ragbench.evaluate import SCORING_VERSION
 from ragbench.gold import load_labels, validate_gold
 from ragbench.schemas import Question
 
@@ -115,3 +117,99 @@ def test_missing_fields_and_drafts(sample):
     write_jsonl(data / "gold/questions.jsonl", question)
     with pytest.raises(ValueError, match="unverified"):
         validate_gold(data)
+
+
+def test_public_v1_without_sources_or_holdout():
+    data = Path(__file__).parents[1] / "data"
+    corpus, questions, passages = load_labels(data, expanded=True)
+    assert corpus.version == "v1"
+    assert Counter(q.split for q in questions) == {"dev": 20, "regression": 20}
+    assert Counter(q.split for q in questions if not q.answerable) == {"dev": 4, "regression": 4}
+    assert sum(q.category == "cross_document" for q in questions) == 4
+    pilot = {q.id for q in load_labels(data)[1]}
+    assert pilot <= {q.id for q in questions if q.split == "dev"}
+    assert len(passages) == 58
+    snapshot = json.loads((data / "gold/v1/splits.json").read_bytes())
+    assert len(snapshot["splits"]["holdout"]) == 10
+
+
+@pytest.fixture
+def frozen(sample):
+    data, question, _ = sample
+    gold = data / "gold"
+    folder = gold / "v1"
+    private = folder / "holdout"
+    private.mkdir(parents=True)
+    for name in ("corpus.json", "questions.jsonl", "evidence.jsonl"):
+        (folder / name).write_bytes((gold / name).read_bytes())
+    processed = data / "processed/expanded"
+    processed.mkdir()
+    (processed / "blocks.jsonl").write_bytes((data / "processed/blocks.jsonl").read_bytes())
+    hidden = question | {
+        "id": "two", "split": "holdout", "family_id": "fuel", "question": "Fuel cost?",
+        "category": "unanswerable", "answerable": False, "expected_answer": None,
+        "evidence_groups": [],
+    }
+    write_jsonl(private / "questions.jsonl", hidden)
+    write_jsonl(private / "evidence.jsonl")
+    files = [data / "manifest.json", folder / "corpus.json", *folder.rglob("*.jsonl")]
+    snapshot = {
+        "scoring_version": SCORING_VERSION,
+        "splits": {"dev": ["one"], "regression": [], "holdout": ["two"]},
+        "sha256": {f.relative_to(data).as_posix(): hashlib.sha256(f.read_bytes()).hexdigest()
+                   for f in files},
+    }
+    write_jsonl(folder / "splits.json", snapshot)
+    return data, snapshot, hidden
+
+
+def test_holdout_requires_explicit_audit(frozen):
+    data, _, _ = frozen
+    with pytest.raises(ValueError, match="expanded"):
+        load_labels(data, include_holdout=True)
+    _, questions, _, _ = validate_gold(data, expanded=True, include_holdout=True)
+    assert [q.id for q in questions] == ["one", "two"]
+    (data / "gold/v1/holdout/questions.jsonl").write_bytes(b"changed")
+    assert len(validate_gold(data, expanded=True)[1]) == 1
+    with pytest.raises(ValueError, match="Frozen input changed"):
+        load_labels(data, expanded=True, include_holdout=True)
+
+
+@pytest.mark.parametrize(("change", "error"), [
+    ({"family_id": "district"}, "crosses splits"),
+    ({"question": "WHICH   district?"}, "duplicate question text"),
+    ({"split": "dev"}, "wrong holdout partition"),
+])
+def test_private_partition_isolation(frozen, change, error):
+    data, snapshot, hidden = frozen
+    name = "gold/v1/holdout/questions.jsonl"
+    write_jsonl(data / name, hidden | change)
+    snapshot["sha256"][name] = hashlib.sha256((data / name).read_bytes()).hexdigest()
+    write_jsonl(data / "gold/v1/splits.json", snapshot)
+    with pytest.raises(ValueError, match=error):
+        load_labels(data, expanded=True, include_holdout=True)
+
+
+@pytest.mark.parametrize("name", ["manifest.json", "gold/v1/corpus.json",
+                                  "gold/v1/questions.jsonl", "gold/v1/evidence.jsonl"])
+def test_changed_frozen_inputs(frozen, name):
+    data, _, _ = frozen
+    (data / name).write_bytes(b"changed")
+    with pytest.raises(ValueError, match="Frozen input changed"):
+        load_labels(data, expanded=True)
+
+
+def test_scoring_and_split_manifest(frozen):
+    data, snapshot, _ = frozen
+    path = data / "gold/v1/splits.json"
+    write_jsonl(path, snapshot | {"scoring_version": "unknown"})
+    with pytest.raises(ValueError, match="Scoring version"):
+        load_labels(data, expanded=True)
+    snapshot["splits"]["dev"] = ["wrong"]
+    write_jsonl(path, snapshot)
+    with pytest.raises(ValueError, match="frozen dev split"):
+        load_labels(data, expanded=True)
+    snapshot["splits"]["dev"] = ["two"]
+    write_jsonl(path, snapshot)
+    with pytest.raises(ValueError, match="duplicate question ID"):
+        load_labels(data, expanded=True)

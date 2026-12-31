@@ -2,7 +2,7 @@
 
 RAGBench is a Python project for testing how retrieval changes affect evidence quality, answer correctness, groundedness and relevance.
 
-The local pilot extracts PDF and HTML text, checks ten development questions against that snapshot and compares two BM25 retrieval configurations. A separate four-document corpus is ready for annotation. Generation and LangSmith integration are planned. See the [implementation plan](PLAN.md) and [task checklist](TASKS.md).
+The [v1 benchmark](#check-the-v1-golden-dataset) has 50 reviewed questions across four documents. The original ten-question pilot compares two BM25 retrieval configurations. The v1 regression baseline, generation and LangSmith integration are planned. See the [implementation plan](PLAN.md) and [task checklist](TASKS.md).
 
 ## Quick start
 
@@ -89,13 +89,35 @@ The command verifies all four files and writes `blocks.jsonl`, `blocks.meta.json
 | Delivery ETA | 86 | 2,427 | 23 | 39 |
 | **Total** | **234** | **7,156** | **86** | **132** |
 
-For the 180-token index, 9 of 10 development questions produced more than 20 positive BM25 matches. All 10 did for the 120-token index. A top-20 cutoff therefore removes candidates for most queries. This supports keeping the corpus at four sources. Positive scores measure keyword matches only. Retrieval quality needs new judgments because the added documents can contain other valid evidence.
+For the 180-token index, 9 of 10 pilot questions produced more than 20 positive BM25 matches. All 10 did for the 120-token index. A top-20 cutoff therefore removes candidates for most queries. This supports keeping the corpus at four sources. Positive scores measure keyword matches only.
 
 ### Table extraction and limits
 
 The letter uses single-column prose and multi-column tables. The manifest records the reviewed vertical bounds and section of each table. The parser reads rows top to bottom, pairs cells left to right with quarter headers, and checks row counts and horizontal alignment. Each record retains the label, unit, signed values, physical page, row, header and cell coordinates. Growth rows carry the parent metric. Table regions are excluded from prose.
 
 Table chunks pack complete rows from one table without overlap. Oversized rows fail explicitly. Prose windows use the requested overlap in source tokens and are recounted independently to handle WordPiece boundaries. The image-only cover, metric cards, charts and article figures are excluded. Other layouts will need separate review.
+
+## Check the v1 golden dataset
+
+After running `expand`, validate the [public questions](data/gold/v1/questions.jsonl) and [evidence](data/gold/v1/evidence.jsonl) against the extracted blocks.
+
+```sh
+uv run --offline --locked python -m ragbench.gold --expanded
+```
+
+| Split | Answerable | Unanswerable | Use |
+|---|---:|---:|---|
+| Development | 16 | 4 | Tune retrieval, including all ten pilot questions |
+| Regression | 16 | 4 | Check changes against the same reference |
+| Private holdout | 8 | 2 | Evaluate once after the design is frozen |
+
+The 50 questions include 10 factual, 10 numerical, 8 semantic, 7 technical, 5 cross-document and 10 unanswerable cases. Codex performed a second source review. Human review is still pending. Each negative records what was searched and what the sources leave out.
+
+The public check verifies 58 evidence spans. For example, q001 accepts three passages from the release and three from the letter for the same fact. Any one earns full credit. For q038 the restaurant network size comes from the release and the monthly transacting partner count comes from the letter. Both facts are required.
+
+The [split manifest](data/gold/v1/splits.json) pins question IDs, file checksums and the scoring version. The [corpus record](data/gold/v1/corpus.json) pins all 234 blocks. A change to any source or label requires review before publishing a new version. Keep related questions in the same split.
+
+The private questions and evidence live only in `data/gold/v1/holdout/`. Git stores their IDs and file checksums. Keep a separate private backup because cloning the repository cannot restore them. For a dataset audit only, adding `--include-holdout` to the validation command checks all 70 spans and verifies family separation across all three splits. It performs no retrieval or scoring. Routine checks and CI use public labels only.
 
 ## Extract the pilot text
 
@@ -161,7 +183,7 @@ Try checking these examples by hand.
 | `src/ragbench/` | Python package |
 | `tests/fixtures/` | Small, shareable documents used by the tests |
 | `data/raw/` and `data/processed/` | Local source snapshots and extracted content |
-| `data/gold/` | Reviewed questions and evidence labels. Keep holdout files under `data/gold/holdout/`. |
+| `data/gold/` | Pilot labels and the versioned `v1/` benchmark. Keep private labels under `data/gold/v1/holdout/`. |
 | `runs/` | Local experiment outputs |
 
 Git ignores raw and processed documents, holdout files, model caches, local runs and environment secrets. Review staged files before committing new datasets.

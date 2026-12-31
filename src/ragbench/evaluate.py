@@ -5,6 +5,7 @@ from statistics import mean
 from .chunking import Chunk
 from .schemas import Passage, Question
 
+SCORING_VERSION = "evidence-v1"
 CUTOFFS = (1, 3, 5)
 BUDGET = 900
 

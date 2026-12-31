@@ -1,0 +1,69 @@
+{
+  "scoring_version": "evidence-v1",
+  "splits": {
+    "dev": [
+      "q001",
+      "q002",
+      "q003",
+      "q004",
+      "q005",
+      "q006",
+      "q007",
+      "q008",
+      "q009",
+      "q010",
+      "q011",
+      "q012",
+      "q019",
+      "q020",
+      "q027",
+      "q033",
+      "q038",
+      "q039",
+      "q043",
+      "q044"
+    ],
+    "regression": [
+      "q013",
+      "q014",
+      "q015",
+      "q016",
+      "q021",
+      "q022",
+      "q023",
+      "q024",
+      "q028",
+      "q029",
+      "q031",
+      "q032",
+      "q034",
+      "q035",
+      "q040",
+      "q041",
+      "q045",
+      "q046",
+      "q047",
+      "q048"
+    ],
+    "holdout": [
+      "q017",
+      "q018",
+      "q025",
+      "q026",
+      "q030",
+      "q036",
+      "q037",
+      "q042",
+      "q049",
+      "q050"
+    ]
+  },
+  "sha256": {
+    "manifest.json": "7a1f0e23a8357c51c3f0131ec8949cb3b88688397b19159668a5f9864b05b26d",
+    "gold/v1/corpus.json": "17d1978e8f133ade10d59f28e23fa47bad0a008e32e28bdfb81dbf502d88beec",
+    "gold/v1/questions.jsonl": "aa99a975298c3421e9d944b4bb5f21c2465725336a5d6c306143867e418835de",
+    "gold/v1/evidence.jsonl": "4e351c7031b2d6e4cfd355447d36505815b77ff73cad4d6e059866868636169e",
+    "gold/v1/holdout/questions.jsonl": "dd27547df835d9ad3333def070663df590e1ec278f44a7c1e851968d5c986f3d",
+    "gold/v1/holdout/evidence.jsonl": "483ad2751c156eee688c991acb9a88b6648ddbeac896491e7062190e0b5e4d91"
+  }
+}
