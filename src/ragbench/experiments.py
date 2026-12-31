@@ -114,7 +114,7 @@ def _runs(project, experiment, examples):
         start = datetime.fromisoformat(trace["start"])
         for stage in [trace, *trace["children"]]:
             name = stage["stage"]
-            is_root = name == "retrieval"
+            is_root = stage is trace
             uid = root if is_root else uuid5(root, name)
             end = start + timedelta(milliseconds=stage["duration_ms"])
             order = start.strftime("%Y%m%dT%H%M%S%fZ") + str(uid)

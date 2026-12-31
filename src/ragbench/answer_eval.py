@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import math
 import re
 import time
 from datetime import datetime, timezone
@@ -145,13 +146,24 @@ def summary(questions, arms):
 
 def experiment(method, answers, scores, version, start):
     traces = []
+    if scores.keys() != answers.keys():
+        raise ValueError("Unexpected grade IDs")
     for k, row in scores.items():
         a = answers[k]
+        metrics = row["metrics"]
+        if metrics.keys() != PROMPTS.keys() or any(
+            v is not None and (type(v) not in (float, int) or not 0 <= v <= 1)
+            for v in metrics.values()
+        ):
+            raise ValueError("Invalid answer scores")
+        if any(type(v) not in (float, int) or not math.isfinite(v) or not 0 <= v < 86400000
+               for v in (a["context_ms"], a["generation_ms"], row["ms"])):
+            raise ValueError("Invalid stage timing")
         stages = [{"stage": "context", "duration_ms": a["context_ms"], "counts": {"passages": len(a["ids"])}},
                   {"stage": "generation", "duration_ms": a["generation_ms"],
                    "counts": {"abstained": int(row.get("abstain") is True), "failed": int("output" not in a)}},
                   {"stage": "grading", "duration_ms": row["ms"], "metrics": row["metrics"]}]
-        traces.append({"question_id": k, "stage": "retrieval", "children": stages,
+        traces.append({"question_id": k, "stage": "answer", "children": stages,
                        "duration_ms": sum(s["duration_ms"] for s in stages),
                        "metrics": row["metrics"], "start": start})
     return {"name": f"ragbench-dev-answers-{method}-{version[:16]}", "feedback": KEYS,
@@ -162,13 +174,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("run", type=Path)
     parser.add_argument("--server", type=Path, default=generate.SERVER)
+    parser.add_argument("--challenger", choices=["hybrid", "reranked"], required=True)
     parser.add_argument("--upload", action="store_true")
     args = parser.parse_args()
-    questions, _, _ = rerank.development(args.run)
-    folder = args.run / "answers-v2"
+    questions, _, chunks = rerank.development(args.run)
+    folder = args.run / f"answers-{args.challenger}"
     manifest = rerank.read(folder / "manifest.json")
     methods = list(manifest["rankings"])
-    if set(methods) not in ({"bm25", "hybrid"}, {"bm25", "reranked"}):
+    if (set(methods) != {"bm25", args.challenger}
+            or manifest["chunks"] != rerank.digest(args.run / "chunks.json")
+            or manifest["model_sha256"] != generate.SHA
+            or any(manifest["rankings"][m] != rerank.digest(args.run / m / "rankings.json")
+                   for m in methods)):
         raise ValueError("Expected paired arms")
     config = {"rubric": "answers-v1", "prompts": PROMPTS, "model": generate.SHA,
               "settings": generate.SETTINGS, "server": rerank.digest(args.server),
@@ -179,14 +196,21 @@ def main():
     dest.mkdir(exist_ok=True)
     cli.write_json(dest / "rubric.json", config)
     arms, projects = {}, []
+    tokenizer = generate.chunking.load_tokenizer(rerank.dense.MODEL_PATH / "tokenizer.json")
     with generate.server(args.server) as complete:
         for method in methods:
             answers = rerank.read(folder / f"{method}.json")
             if answers.keys() != questions.keys():
                 raise ValueError("Incomplete development set")
+            ranking = rerank.read(args.run / method / "rankings.json")
             path = dest / f"{method}.json"
             rows = rerank.read(path) if path.exists() else {}
             for key, q in questions.items():
+                ids, context = generate.pack(ranking[key], chunks, tokenizer)
+                if answers[key]["ids"] != ids or answers[key]["context"] != context:
+                    raise ValueError("Saved context differs from ranking")
+                if "output" in answers[key]:
+                    generate.validate(generate.Answer.model_validate(answers[key]["output"]), len(ids))
                 if key in rows:
                     continue
                 start = time.perf_counter()

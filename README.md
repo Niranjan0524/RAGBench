@@ -2,7 +2,7 @@
 
 RAGBench is a Python project for testing how retrieval changes affect evidence quality, answer correctness, groundedness and relevance.
 
-The [v1 benchmark](#check-the-v1-golden-dataset) has 50 AI-reviewed questions across four documents. The [BM25 baseline](#reproduce-the-bm25-baseline) measures retrieval on 20 regression questions. The [CPU comparison](#compare-lexical-dense-and-hybrid-retrieval) tests BM25, MiniLM and hybrid search on 20 separate development questions. LangSmith export is opt-in. Answer generation is planned. See the [implementation plan](PLAN.md) and [task checklist](TASKS.md).
+The [v1 benchmark](#check-the-v1-golden-dataset) has 50 AI-reviewed questions across four documents. The [BM25 baseline](#reproduce-the-bm25-baseline) measures retrieval on 20 regression questions. The [CPU comparison](#compare-lexical-dense-and-hybrid-retrieval) tests BM25, MiniLM and hybrid search on 20 separate development questions. LangSmith export is opt-in. The [answer pipeline](reports/answer-pipeline.md) adds cross-encoder reranking, local generation, three answer scores and a GitHub Actions regression gate. See the [implementation plan](PLAN.md) and [task checklist](TASKS.md).
 
 ## Quick start
 

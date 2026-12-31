@@ -192,6 +192,26 @@ def test_conflicting_hosted_example_is_never_overwritten():
     assert client.batches == [3]
 
 
+def test_answer_feedback_private_resumable_and_missing():
+    from ragbench import answer_eval as ae
+
+    plan = ae.plan_dataset(Path("data"), "dev")
+    answers = {k: {"context_ms": 1, "generation_ms": 2, "ids": ["secret"],
+                   "context": "secret", "output": {"answer": "secret"}} for k in plan.ids}
+    rows = {k: {"ms": 1, "metrics": dict(zip(ae.KEYS, [0, None, 1]))} for k in plan.ids}
+    args = ("bm25", answers, rows, "0"*64, "2026-01-01T10:00:00+00:00")
+    project = ae.experiment(*args)
+    assert "secret" not in json.dumps(project)
+    client = ExperimentClient()
+    for _ in range(2):
+        ae.experiments.sync_experiments(client, plan, [project])
+    assert len(client.feedback) == 2*len(plan.ids)
+    assert len(client.runs) == 4*len(plan.ids)
+    rows[plan.ids[0]]["metrics"]["secret"] = 1
+    with pytest.raises(ValueError):
+        ae.experiment(*args)
+
+
 class ExperimentClient(FakeClient):
     def __init__(self):
         super().__init__()

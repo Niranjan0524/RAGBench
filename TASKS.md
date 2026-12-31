@@ -110,32 +110,32 @@ Use development questions for tuning. Keep the same corpus, labels, cutoffs and 
 - [x] **4.4** Compare dense retrieval with BM25 on identical chunks. Identify which queries each method recovers or loses.
 - [x] **4.5** Fuse the two top-20 lists with reciprocal rank fusion. Test missing candidates and ties. Compare hybrid retrieval against each component.
 - [x] **4.6** Inspect candidate Recall@20 and first-hit ranks. Separate cases where evidence never entered the pool from cases where useful evidence ranked too low.
-- [ ] **4.7** If ranking is the bottleneck, rerank the same hybrid candidates with the planned cross-encoder. Compare quality gains against added latency. Record the reason if skipped.
-- [ ] **4.8** If boundaries cause losses, compare sentence-aware packing with fixed windows under matching size and overlap rules. Try semantic splitting only if simpler boundaries still fail.
-- [ ] **4.9** Choose a configuration using development quality, latency and memory. Record the trade-offs, freeze the challenger and save both its rankings and BM25 rankings for generation.
+- [x] **4.7** If ranking is the bottleneck, rerank the same hybrid candidates with the planned cross-encoder. Compare quality gains against added latency. Record the reason if skipped.
+- [x] **4.8** If boundaries cause losses, compare sentence-aware packing with fixed windows under matching size and overlap rules. Try semantic splitting only if simpler boundaries still fail.
+- [x] **4.9** Choose a configuration using development quality, latency and memory. Record the trade-offs, freeze the challenger and save both its rankings and BM25 rankings for generation.
 
-The [v1 CPU comparison](reports/retrieval-v1.md) found all required facts in the top 20 for each method. The hybrid misses for q033 and q038 ranked seventh and sixth. Test a reranker on the same hybrid pool next.
+The [v1 CPU comparison](reports/retrieval-v1.md) found all required facts in the top 20 for each method. The hybrid misses for q033 and q038 ranked seventh and sixth. The [reranking comparison](reports/answer-pipeline.md) recovered q038. Both misses had intact spans, so the conditional boundary experiment was skipped.
 
 **Done when** each claimed improvement is backed by a paired comparison, measured cost and a concrete query example. Keep the simpler system if the extra work buys little.
 
 
 ## 5. Generate answers from frozen retrieval runs
 
-- [ ] **5.1** Smoke-test a local instruction model through Ollama on development examples. Pin its digest, prompt, decoding parameters and output limit.
-- [ ] **5.2** Select up to five whole passages within the shared 900-token evidence budget. Save their exact text, order, IDs and coverage. Check the model’s full context limit.
-- [ ] **5.3** Ask for an answer, cited IDs and explicit abstention. Validate that all cited IDs were supplied. Test missing evidence, fabricated IDs, malformed responses and timeouts.
+- [x] **5.1** Smoke-test a local instruction model through llama.cpp on development examples. Pin its digest, prompt, decoding parameters and output limit.
+- [x] **5.2** Select up to five whole passages within the shared 900-token evidence budget. Save their exact text, order, IDs and coverage. Check the model’s full context limit.
+- [x] **5.3** Ask for an answer, cited IDs and explicit abstention. Validate that all cited IDs were supplied. Test missing evidence, fabricated IDs, malformed responses and timeouts.
 - [ ] **5.4** Generate answers for BM25 and the development challenger with identical settings. Verify that changing gold labels cannot change the model input.
-- [ ] **5.5** Save answers, errors, abstentions, timing and available token counts locally. Add context and generation steps to the trace using the export policy.
+- [x] **5.5** Save answers, errors, abstentions, timing and available token counts locally. Add context and generation steps to the trace using the export policy.
 
 **Done when** each answer can be linked to its exact context and rescored without calling the generator again.
 
 ## 6. Evaluate the three answer dimensions
 
-- [ ] **6.1** Validate the required points for open-ended references against the frozen schema. Keep any corrections in a new dataset version.
-- [ ] **6.2** Score correctness with normalized aliases, numerical units, period, sign and tolerance. Judge explanations against the required points and check for contradictions.
-- [ ] **6.3** Score groundedness claim by claim using only the supplied context. Return supporting passage IDs and flag unsupported claims or misleading citations.
-- [ ] **6.4** Score relevancy using only the question and answer. Test a direct but wrong answer and a true statement that fails to address the question.
-- [ ] **6.5** Report false answers on negatives, abstentions on positives, claim-free responses, missing grades and execution errors with explicit denominators.
+- [x] **6.1** Validate the required points for open-ended references against the frozen schema. Keep any corrections in a new dataset version.
+- [x] **6.2** Score correctness with normalized aliases, numerical units, period, sign and tolerance. Judge explanations against the required points and check for contradictions.
+- [x] **6.3** Score groundedness claim by claim using only the supplied context. Return supporting passage IDs and flag unsupported claims or misleading citations.
+- [x] **6.4** Score relevancy using only the question and answer. Test a direct but wrong answer and a true statement that fails to address the question.
+- [x] **6.5** Report false answers on negatives, abstentions on positives, claim-free responses, missing grades and execution errors with explicit denominators.
 - [ ] **6.6** Calibrate a versioned judge on manually graded development examples. Hide strategy names, repeat a fixed subset three times, inspect disagreements and record human corrections separately.
 - [ ] **6.7** Attach the three scores to the matching LangSmith examples when enabled. Compare paired runs locally and in the hosted view. Identify where retrieval and answer scores diverge.
 
@@ -143,15 +143,15 @@ The [v1 CPU comparison](reports/retrieval-v1.md) found all required facts in the
 
 ## 7. Automate regression detection
 
-- [ ] **7.1** Join baseline and candidate by question ID. Reject missing or duplicate queries, invalid scores, unresolved ranges and incompatible data, splits or scoring versions.
-- [ ] **7.2** Report absolute metric changes, wins, ties, losses and newly missed facts. Include a breakdown by category and source with sample counts.
+- [x] **7.1** Join baseline and candidate by question ID. Reject missing or duplicate queries, invalid scores, unresolved ranges and incompatible data, splits or scoring versions.
+- [x] **7.2** Report absolute metric changes, wins, ties, losses and newly missed facts. Include a breakdown by category and source with sample counts.
 - [ ] **7.3** Test the proposed policy on development runs. Fail on a drop greater than 0.05 in Recall@5 or MRR@5, or loss of previously complete cross-document coverage at 5. Warn on timing changes.
-- [ ] **7.4** Add tests for equality, exactly 0.05, just beyond 0.05, a hidden multi-document loss and a changed corpus. Verify the exit code and report for each.
-- [ ] **7.5** Run unit tests and the offline fixture end to end on pull requests. Load the baseline and policy from the trusted base revision.
-- [ ] **7.6** Run the real regression set with frozen inputs locally. Enable the hosted version if a permitted, checksum-verified input bundle is available. Label fixture-only checks clearly.
+- [x] **7.4** Add tests for equality, exactly 0.05, just beyond 0.05, a hidden multi-document loss and a changed corpus. Verify the exit code and report for each.
+- [x] **7.5** Run unit tests and the offline fixture end to end on pull requests. Load the baseline and policy from the trusted base revision.
+- [x] **7.6** Run the real regression set with frozen inputs locally. Enable the hosted version if a permitted, checksum-verified input bundle is available. Label fixture-only checks clearly.
 - [ ] **7.7** Publish a job summary and sanitized artifacts even on failure. Demonstrate a passing run, a real detected loss in a controlled fixture and an invalid comparison.
-- [ ] **7.8** Document how to review and promote an accepted baseline separately from an experimental run. Keep BM25 as the permanent scientific reference.
-- [ ] **7.9** Run offline generation and evaluator contract tests using fixed responses in PR checks. Verify that live LLMs and LangSmith credentials are unnecessary.
+- [x] **7.8** Document how to review and promote an accepted baseline separately from an experimental run. Keep BM25 as the permanent scientific reference.
+- [x] **7.9** Run offline generation and evaluator contract tests using fixed responses in PR checks. Verify that live LLMs and LangSmith credentials are unnecessary.
 - [ ] **7.10** Produce a separate advisory report for trusted live runs. Show paired answer scores, abstentions, missing judgments, model revisions and export status. Confirm fluctuations cannot fail the deterministic gate.
 
 **Done when** a deliberate fixture regression fails the check and the report identifies the lost evidence. A missing required benchmark must never appear as a pass.

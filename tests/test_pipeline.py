@@ -1,4 +1,5 @@
 import json
+import runpy
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -10,6 +11,25 @@ from ragbench.gold import load_labels
 from ragbench.schemas import NumericAnswer
 
 BASE = Path("baselines/bm25-v1")
+
+
+def test_detect_real_fixture_loss():
+    fixture = runpy.run_path("scripts/fixture_gate.py")
+    hits = fixture["retrieve"]()
+    before = fixture["grades"](hits)
+    assert all(row["metrics"]["Complete@5"] == 1 for row in before.values())
+    hits["both"].remove("table0")
+    status, report = regression.compare(before, fixture["grades"](hits),
+                                        {k: "cross_document" if k == "both" else "factual" for k in hits},
+                                        {k: {"fixture"} for k in hits})
+    assert status == 1 and "both lost fact 1" in report
+
+
+def test_answer_schema_constrains_citations():
+    yes, no = generate.answer_schema(2)["oneOf"]
+    assert yes["properties"]["citations"]["items"]["enum"] == [1, 2]
+    assert no["properties"]["citations"]["const"] == []
+    assert no["properties"]["abstain"]["const"] is True
 
 
 def test_cross_encoder_reorders_same_pool_and_breaks_ties():
