@@ -156,7 +156,9 @@ def _missing_scores(client, roots):
     }
     for item in client.list_feedback(run_ids=list(roots), feedback_key=list(FEEDBACK)):
         score = missing.pop((item.run_id, item.key), None)
-        if score is None or item.score is None or not math.isclose(item.score, score, abs_tol=1e-6):
+        # The pinned SDK rounds feedback to four places. Trace outputs retain full precision.
+        if (score is None or item.score is None
+                or not math.isclose(item.score, round(score, 4), abs_tol=1e-6)):
             raise VerificationError("Hosted feedback differs from the local score")
     return missing
 

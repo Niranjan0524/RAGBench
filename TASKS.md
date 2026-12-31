@@ -92,11 +92,11 @@ The [v1 reference](README.md#reproduce-the-bm25-baseline) reproduced exactly acr
 - [x] **3.1** Add the SDK behind an explicit export setting. Load credentials from the environment. Test that the default path makes no hosted calls.
 - [x] **3.2** Define which fields can leave the machine. Test redaction of raw text, credentials, private labels and holdout examples, including nested traces.
 - [x] **3.3** Map the original fixture to a versioned LangSmith dataset. Reuse stable local-to-hosted example IDs on repeat runs. Keep permitted development and regression exports separate.
-- [ ] **3.4** Trace retrieval per question. Attach configuration, local run ID, source version, stage timings, ranks and per-query retrieval metrics.
+- [x] **3.4** Trace retrieval per question. Attach configuration, local run ID, source version, stage timings, ranks and per-query retrieval metrics.
 - [ ] **3.5** Compare both BM25 configurations on the same examples in LangSmith. Check local and hosted scores against each other and identify a changed query.
-- [ ] **3.6** Simulate missing credentials, failed uploads and retries. Verify that local results survive and retries avoid duplicate examples.
+- [x] **3.6** Simulate missing credentials, failed uploads and retries. Verify that local results survive and retries avoid duplicate examples.
 
-The [dataset exporter](README.md#optional-langsmith-datasets) was tested offline with simulated hosted responses. Dataset retries are covered. Live workspace verification, tracing and failure tests for experiment uploads remain pending.
+The [development comparison](README.md#compare-development-runs) covers 20 paired questions. The SDK and simulated service reproduced the scores for both configurations. Task 3.5 still needs a live LangSmith workspace check.
 
 **Done when** one question can be traced across two experiments and the local benchmark still runs with export disabled.
 
@@ -105,7 +105,7 @@ The [dataset exporter](README.md#optional-langsmith-datasets) was tested offline
 Use development questions for tuning. Keep the same corpus, labels, cutoffs and machine. Record the exact configuration for every run.
 
 - [ ] **4.1** Set up repeatable CPU timing. Separate model loading and indexing from warm queries. Record p50/p95, memory, index size and candidate counts over five shuffled passes.
-- [ ] **4.2** Compare 120- and 180-token BM25 runs at fixed K and under the same 900-token context budget. Inspect whether missing facts fall across chunk boundaries.
+- [x] **4.2** Compare 120- and 180-token BM25 runs at fixed K and under the same 900-token context budget. Inspect whether missing facts fall across chunk boundaries.
 - [ ] **4.3** Encode the 180-token chunks with pinned all-MiniLM-L6-v2. Normalize vectors and verify exact NumPy search on a hand-checkable example.
 - [ ] **4.4** Compare dense retrieval with BM25 on identical chunks. Identify which queries each method recovers or loses.
 - [ ] **4.5** Fuse the two top-20 lists with reciprocal rank fusion. Test missing candidates and ties. Compare hybrid retrieval against each component.

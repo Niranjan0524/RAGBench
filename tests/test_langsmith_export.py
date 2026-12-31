@@ -233,7 +233,7 @@ class ExperimentClient(FakeClient):
         assert session_id == self.projects[self.runs[run_id].project_name].id
         assert trace_id == run_id and start_time == self.runs[run_id].start_time
         assert self.runs[run_id].reference_example_id in self.rows
-        self.feedback[feedback_id] = SimpleNamespace(run_id=run_id, key=key, score=score)
+        self.feedback[feedback_id] = SimpleNamespace(run_id=run_id, key=key, score=round(score, 4))
         if self.disconnect == "feedback":
             self.disconnect = None
             raise ConnectionError("fake-credential")
@@ -340,3 +340,17 @@ def test_modified_rankings_rejected_before_upload(paired):
     cli.write_json(path, rankings)
     with pytest.raises(ValueError, match="Unknown chunk"):
         experiments.main([paired.name, "--upload"])
+
+
+def test_feedback_rounding_only_applies_to_hosted_feedback():
+    client = ExperimentClient()
+    uid = uuid4()
+    metrics = dict.fromkeys(experiments.FEEDBACK, 1.0)
+    metrics["MRR@5"] = 1 / 3
+    roots = {uid: {"outputs": {"metrics": metrics}}}
+    client.feedback[uid] = SimpleNamespace(run_id=uid, key="MRR@5", score=0.3333)
+    assert (uid, "MRR@5") not in experiments._missing_scores(client, roots)
+    assert metrics["MRR@5"] == 1 / 3
+    client.feedback[uid].score = 0.3334
+    with pytest.raises(export.VerificationError, match="differs"):
+        experiments._missing_scores(client, roots)

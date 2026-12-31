@@ -2,7 +2,7 @@
 
 RAGBench is a Python project for testing how retrieval changes affect evidence quality, answer correctness, groundedness and relevance.
 
-The [v1 benchmark](#check-the-v1-golden-dataset) has 50 AI-reviewed questions across four documents. The [BM25 baseline](#reproduce-the-bm25-baseline) measures retrieval on 20 regression questions. The original ten-question pilot compares two window sizes. [LangSmith dataset export](#optional-langsmith-datasets) is opt-in. Hosted experiment tracing and answer generation are planned. See the [implementation plan](PLAN.md) and [task checklist](TASKS.md).
+The [v1 benchmark](#check-the-v1-golden-dataset) has 50 AI-reviewed questions across four documents. The [BM25 baseline](#reproduce-the-bm25-baseline) measures retrieval on 20 regression questions. The [development comparison](#compare-development-runs) traces two window sizes on a separate set of 20 questions. LangSmith export is opt-in. Answer generation is planned. See the [implementation plan](PLAN.md) and [task checklist](TASKS.md).
 
 ## Quick start
 
@@ -41,7 +41,45 @@ uv run --locked --extra langsmith python -m ragbench.langsmith_export --dataset 
 
 Each split has a separate versioned dataset name. The revision comes from the fictional examples or the frozen v1 manifest. The [exporter](src/ragbench/langsmith_export.py) uses the [LangSmith dataset API](https://docs.langchain.com/langsmith/manage-datasets-programmatically) to check existing examples and create only missing IDs. It stops on conflicting content. After a successful read-back, `runs/langsmith/` stores the dataset ID and example ID mapping locally. If a connection drops, retry the same command. Existing local benchmarks remain available throughout.
 
-This step syncs datasets only. The trace filter allows known question and chunk IDs, stage names, durations, ranking scores and retrieval metrics. It checks nested stages and drops free text, credentials and label metadata. Sending traces and comparing experiments are separate steps.
+## Compare development runs
+
+With the [four snapshots](#profile-the-expanded-corpus) and [tokenizer](#run-the-bm25-pilot) available, run both window sizes locally. Replace `DEV_RUN_ID` with the printed directory name beginning with `dev-`, without the `runs/` prefix.
+
+```sh
+uv run --offline --locked python -m ragbench.cli dev
+uv run --offline --locked python -m ragbench.experiments DEV_RUN_ID
+```
+
+The first command saves the comparison, rankings, grades and per-question timings. The second rebuilds the chunk map from the frozen blocks, checks the saved grades and writes a filtered preview to `runs/DEV_RUN_ID/traces.json`. Neither command contacts LangSmith. Each question has a retrieval trace with search and grading steps. Times measure individual calls and exclude index construction. Use repeated warm runs to compare latency.
+
+### Development results
+
+Both windows use 30 tokens of overlap. Scores average over the same 16 answerable development questions. The other four have rankings and no grades.
+
+| Metric | 180 tokens | 120 tokens |
+|---|---:|---:|
+| Recall@1 | 53.125% | 65.625% |
+| Recall@5 | 96.875% | 87.5% |
+| Complete@5 | 15/16 | 13/16 |
+| MRR@5 | 0.8021 | 0.8229 |
+| Recall@20 | 100% | 100% |
+| Recall within 900 tokens | 96.875% | 96.875% |
+
+For q011 the workplace-meal passage ranked third at 180 tokens and seventh at 120. For q039 the feed experiment evidence moved from fourth to thirteenth. Both chunk maps contained each labeled development passage intact. The top-five misses came from ranking. With a 900-token budget the smaller windows recovered q011 and both facts for q038, but still missed one fact for q039. The larger windows missed one fact for q038. Equal averages can therefore hide different failures.
+
+### Optional LangSmith comparison
+
+After checking the preview and [configuring the SDK and key](#optional-langsmith-datasets), use the same run ID to upload or resume.
+
+```sh
+uv run --locked --extra langsmith python -m ragbench.experiments DEV_RUN_ID --upload
+```
+
+This creates two experiments on the same versioned development dataset. It sends question IDs, ranked chunk IDs and scores, stage timings, retrieval metrics and configuration metadata. Original documents, question text, reference answers and review notes stay local. The command rebuilds the preview before each upload. It never reads the preview as upload input.
+
+The exporter reads back traces and five feedback measures per scored question (Recall@5, Hit@5, Complete@5, MRR@5 and recall within 900 tokens). The locked SDK rounds feedback to four decimal places. Local scores and trace outputs retain full precision. A verified sync writes project and example IDs to `langsmith.json` in the run directory. After an interruption, retry the same command to fill missing records. Conflicting results stop verification.
+
+In the [LangSmith comparison view](https://docs.langchain.com/langsmith/compare-experiment-results), select the two experiments ending in `bm25-180` and `bm25-120` for the same run. Open q011 and compare the search ranks and Recall@5 feedback. The local comparison and simulated uploads have been tested. Live workspace verification is pending.
 
 ## Reproduce the BM25 baseline
 
