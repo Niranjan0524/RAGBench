@@ -65,18 +65,18 @@ The targets include the pilot questions. Count each question once by its primary
 
 ### Retrieve, score and compare
 
-- [ ] **2.1** Implement fixed windows of 180 and 120 tokens with 30-token overlap. Map each chunk back to source ranges and test boundaries, repeated text and the last short window.
-- [ ] **2.2** Build BM25 search with deterministic tie-breaking. Save ranked chunk IDs and scores using only the question text as input.
-- [ ] **2.3** Match retrieved ranges to evidence groups. Test that an alternate passage earns credit, overlap earns no duplicate credit and separate required facts receive separate credit.
-- [ ] **2.4** Calculate Evidence Recall, Hit Rate and Complete at 1, 3 and 5, plus MRR@5. Check against hand-calculated fixture results. Report negatives separately.
-- [ ] **2.5** Connect ingestion, indexing, retrieval, scoring and comparison through a local CLI. Save settings, input hashes, rankings, per-question metrics and a readable summary.
-- [ ] **2.6** Run both window sizes against the pilot. Repeat one run to confirm identical rankings and scores. Remove a known hit from a fixture result and confirm the comparison identifies the affected question.
+- [x] **2.1** Implement fixed windows of 180 and 120 tokens with 30-token overlap. Map each chunk back to source ranges and test boundaries, repeated text and the last short window.
+- [x] **2.2** Build BM25 search with deterministic tie-breaking. Save ranked chunk IDs and scores using only the question text as input.
+- [x] **2.3** Match retrieved ranges to evidence groups. Test that an alternate passage earns credit, overlap earns no duplicate credit and separate required facts receive separate credit.
+- [x] **2.4** Calculate Evidence Recall, Hit Rate and Complete at 1, 3 and 5, plus MRR@5. Check against hand-calculated fixture results. Report negatives separately.
+- [x] **2.5** Connect ingestion, indexing, retrieval, scoring and comparison through a local CLI. Save settings, input hashes, rankings, per-question metrics and a readable summary.
+- [x] **2.6** Run both window sizes against the pilot. Repeat one run to confirm identical rankings and scores. Remove a known hit from a fixture result and confirm the comparison identifies the affected question.
 
 **Pilot checkpoint** — explain a score from the original page under both chunk sizes. Complete 1.12–1.21 before establishing the v1 baseline.
 
 ### Establish the baseline
 
-- [ ] **2.7** Test partial coverage, one chunk covering two facts, zero hits, fewer than K results, negative-only inputs and evidence split across boundaries.
+- [x] **2.7** Test partial coverage, one chunk covering two facts, zero hits, fewer than K results, negative-only inputs and evidence split across boundaries.
 - [ ] **2.8** Run the 180-token BM25 reference twice on the regression split. Verify reproducibility and save the reviewed configuration, hashes, chunk map, ranked IDs and scores.
 
 **Done when** every scored question has a review trail and a repeat run reproduces the reference scores using the frozen inputs.

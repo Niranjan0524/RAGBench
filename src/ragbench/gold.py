@@ -66,7 +66,7 @@ def resolve_span(passage: Passage, blocks: dict[str, dict]) -> str:
     return span
 
 
-def validate_gold(data: Path) -> None:
+def validate_gold(data: Path) -> tuple[Corpus, list[Question], dict[str, Passage], dict[str, dict]]:
     corpus, questions, passages = load_labels(data)
     payload = (data / "processed" / "blocks.jsonl").read_bytes()
     if hashlib.sha256(payload).hexdigest() != corpus.blocks_sha256:
@@ -84,6 +84,7 @@ def validate_gold(data: Path) -> None:
         f"{corpus.version}: {positives} answerable, {len(questions) - positives} "
         f"unanswerable, {len(passages)} evidence spans verified"
     )
+    return corpus, questions, passages, blocks
 
 
 if __name__ == "__main__":

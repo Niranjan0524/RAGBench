@@ -2,7 +2,7 @@
 
 RAGBench is a Python project for testing how retrieval changes affect evidence quality, answer correctness, groundedness and relevance.
 
-The current pipeline verifies local PDF and HTML snapshots, extracts traceable text blocks and validates ten development questions against those blocks. Retrieval, generation and LangSmith integration are planned. See the [implementation plan](PLAN.md) and [task checklist](TASKS.md).
+The local pilot extracts PDF and HTML text, checks ten development questions against that snapshot and compares two BM25 retrieval configurations. Generation and LangSmith integration are planned. See the [implementation plan](PLAN.md) and [task checklist](TASKS.md).
 
 ## Quick start
 
@@ -14,6 +14,38 @@ uv run --locked pytest -q
 ```
 
 The first sync uses Python 3.11 and creates an isolated `.venv` with the versions in `uv.lock`. After setup, run `uv run --offline --locked pytest -q` without network access. No model downloads, API keys or LangSmith account are needed for these tests.
+
+## Run the BM25 pilot
+
+The benchmark requires the [exact pilot snapshots](#pilot-sources). Once they are in place, cache the pinned MiniLM tokenizer with the first command. It checks the downloaded JSON against a SHA-256 digest. No model weights are required. The second command runs offline.
+
+```sh
+uv run --locked python -m ragbench.cli prepare
+uv run --offline --locked python -m ragbench.cli pilot
+```
+
+Each pilot run verifies and ingests the snapshots, checks the gold labels, builds both indexes and searches using only the question text. Open `runs/pilot-<timestamp>/comparison.md` for scores and first matching ranks. The run manifest records the settings and input hashes. Each size has its own chunk map, ranked IDs with BM25 scores and per-question grades. Use the passage IDs in `grades.json` to look up the original block and offsets in the evidence registry.
+
+### First development results
+
+| Metric | 180 tokens | 120 tokens |
+|---|---:|---:|
+| Chunks | 25 | 40 |
+| Evidence Recall@1 | 68.75% | 81.25% |
+| Evidence Recall@3 | 100% | 87.5% |
+| Evidence Recall@5 | 100% | 100% |
+| MRR@5 | 0.875 | 0.90625 |
+| Recall under 900 tokens | 100% | 100% |
+
+Both configurations found all required facts within five results on the eight answerable questions in `pilot-v1`. The other two questions have rankings but no retrieval scores. The sample is small and AI-reviewed. These figures measure evidence coverage on the development set and say nothing about final answer accuracy.
+
+For q001 the first result containing the complete growth figure came from the first page of the release in both runs. It ranked second at 180 tokens and fourth at 120. For q003 the first match improved from second to first. An aggregate Recall@5 tie hides both changes.
+
+### Comparison rules
+
+- Split each PDF page and HTML document separately, using 30 WordPieces of overlap. Windows can start or end within a word. Each chunk retains its covered character ranges. Count repeated text against the 900-token budget and stop before the next whole chunk would exceed it.
+- BM25S uses Lucene scoring with k1 = 1.5 and b = 0.75. The [lexical analyzer](src/ragbench/retrieval/lexical.py) case-folds terms, preserves signed decimals and removes a fixed list of common words. Return up to 20 positive matches with ties ordered by chunk ID.
+- Credit a fact once when one returned chunk contains an entire acceptable passage. Never join partial spans from different chunks. Average scores across answerable queries with equal weight per query. `deltas.json` reports the 120-token score minus the 180-token score for each question.
 
 ## Pilot sources
 
