@@ -14,6 +14,12 @@ On q038 the missing restaurant-network fact moved from rank 6 to 4. On q033 the 
 
 Keep BM25 as the fast reference. Use reranked hybrid as the answer challenger because it matched BM25 coverage and improved first-hit ranking. The reranker alone added 2.28 s median and 17.00 s p95 per query on this machine, with about 479 MiB peak process memory. Local generation overlapped part of this run. Treat these timings as indicative and remeasure in isolation before making latency claims.
 
+## What happened after retrieval
+
+On the 20 development questions, each strategy produced 19 valid responses and one generation error on q039. Both retrieved the two required facts for q039. Both answered all four unanswerable questions, so abstention needs more work. On q038, reranking recovered both required facts but the generator still gave an incorrect partner count. This is why we measure answer quality separately from retrieval.
+
+These observations use saved responses. We have not established calibrated aggregate answer scores. The evaluator splits answers into short claims and asks the judge to identify supporting or contradicting passages for each. This keeps the judge from changing the answer it is grading. A sentence can still contain several facts.
+
 ## Reproduce locally
 
 First [prepare the corpus and dense benchmark](../README.md#compare-lexical-dense-and-hybrid-retrieval). Keep the resulting development directory and replace RUN below with its path. The reranker verifies pinned model files and candidate membership. It will refuse to overwrite a rerank result.

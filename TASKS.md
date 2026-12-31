@@ -124,7 +124,7 @@ The [v1 CPU comparison](reports/retrieval-v1.md) found all required facts in the
 - [x] **5.1** Smoke-test a local instruction model through llama.cpp on development examples. Pin its digest, prompt, decoding parameters and output limit.
 - [x] **5.2** Select up to five whole passages within the shared 900-token evidence budget. Save their exact text, order, IDs and coverage. Check the model’s full context limit.
 - [x] **5.3** Ask for an answer, cited IDs and explicit abstention. Validate that all cited IDs were supplied. Test missing evidence, fabricated IDs, malformed responses and timeouts.
-- [ ] **5.4** Generate answers for BM25 and the development challenger with identical settings. Verify that changing gold labels cannot change the model input.
+- [x] **5.4** Generate answers for BM25 and the development challenger with identical settings. Verify that changing gold labels cannot change the model input.
 - [x] **5.5** Save answers, errors, abstentions, timing and available token counts locally. Add context and generation steps to the trace using the export policy.
 
 **Done when** each answer can be linked to its exact context and rescored without calling the generator again.

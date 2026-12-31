@@ -80,9 +80,8 @@ def test_blinded_dimensions(answer, direct, supported, expected):
         if schema is ae.Relevance:
             assert set(data) == {"answer", "question"}
             return schema(direct=direct), {}
-        assert set(data) == {"answer", "context"}
-        return schema(claims=[ae.Claim(text=answer, status="supported" if supported else "unsupported",
-                                       evidence=[1] if supported else [])]), {}
+        assert set(data) == {"answer", "context", "claims"}
+        return schema(claim_1=int(supported)), {}
 
     row = {"coverage": 0, "output": {"abstain": False, "answer": answer, "citations": [1]},
            "context": "[1] Red apples", "ids": ["one"]}
