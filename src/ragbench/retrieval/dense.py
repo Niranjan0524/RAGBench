@@ -27,13 +27,17 @@ FILES = {
 
 def verify_model(folder: Path = MODEL_PATH, *, download: bool = False):
     """Download only on explicit setup. Verify every file before any model import."""
-    for name, expected in FILES.items():
+    verify_files(folder, chunking.MODEL, chunking.REVISION, FILES, download=download)
+
+
+def verify_files(folder, model, revision, files, *, download=False):
+    for name, expected in files.items():
         path = folder / name
         source = path
         if not path.exists():
             if not download:
-                raise FileNotFoundError(f"Missing {name}. Run python -m ragbench.benchmark --prepare")
-            url = f"https://huggingface.co/{chunking.MODEL}/resolve/{chunking.REVISION}/{name}"
+                raise FileNotFoundError(f"Missing {name} for {model}. Run the matching --prepare command")
+            url = f"https://huggingface.co/{model}/resolve/{revision}/{name}"
             path.parent.mkdir(parents=True, exist_ok=True)
             source = path.with_suffix(path.suffix + ".part")
             with urlopen(url, timeout=180) as response, source.open("wb") as out:

@@ -119,10 +119,12 @@ def _runs(project, experiment, examples):
             end = start + timedelta(milliseconds=stage["duration_ms"])
             order = start.strftime("%Y%m%dT%H%M%S%fZ") + str(uid)
             outputs = {}
-            if name != "grading":
+            if "ranking" in stage:
                 outputs["ranking"] = [dict(hit, rank=i) for i, hit in enumerate(stage["ranking"], 1)]
-            if name != "search":
+            if "metrics" in stage:
                 outputs["metrics"] = stage["metrics"]
+            if "counts" in stage:
+                outputs["counts"] = stage["counts"]
             runs[uid] = {
                 "id": uid, "trace_id": root, "name": name, "run_type": "chain",
                 "project_name": experiment["name"], "inputs": {"question_id": qid},
@@ -148,13 +150,13 @@ def _missing_runs(client, project, expected):
     return missing
 
 
-def _missing_scores(client, roots):
+def _missing_scores(client, roots, keys=FEEDBACK):
     missing = {
         (uid, key): row["outputs"]["metrics"][key]
         for uid, row in roots.items() if row["outputs"]["metrics"] is not None
-        for key in FEEDBACK
+        for key in keys if row["outputs"]["metrics"].get(key) is not None
     }
-    for item in client.list_feedback(run_ids=list(roots), feedback_key=list(FEEDBACK)):
+    for item in client.list_feedback(run_ids=list(roots), feedback_key=list(keys)):
         score = missing.pop((item.run_id, item.key), None)
         # The pinned SDK rounds feedback to four places. Trace outputs retain full precision.
         if (score is None or item.score is None
@@ -192,11 +194,12 @@ def sync_experiments(client, plan, experiments):
             client.create_run(**row)
         _confirm(lambda: _missing_runs(client, project, runs), "traces")
         roots = {uid: row for uid, row in runs.items() if row["parent_run_id"] is None}
-        for (uid, key), score in _missing_scores(client, roots).items():
+        keys = experiment.get("feedback", FEEDBACK)
+        for (uid, key), score in _missing_scores(client, roots, keys).items():
             client.create_feedback(run_id=uid, session_id=project.id, trace_id=uid,
                                    start_time=roots[uid]["start_time"], key=key, score=score,
                                    feedback_id=uuid5(uid, key))
-        _confirm(lambda: _missing_scores(client, roots), "feedback")
+        _confirm(lambda: _missing_scores(client, roots, keys), "feedback")
         if project.end_time is None:
             client.update_project(project_id=project.id, metadata=experiment["metadata"],
                                   end_time=datetime.now(timezone.utc))

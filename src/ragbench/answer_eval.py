@@ -1,0 +1,211 @@
+"""Score saved dev answers locally. Optional hosted traces contain only IDs and measurements."""
+
+import argparse
+import hashlib
+import json
+import re
+import time
+from datetime import datetime, timezone
+from decimal import Decimal
+from pathlib import Path
+from statistics import mean
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict
+
+from . import cli, experiments, generate, rerank
+from .langsmith_export import hosted_client, plan_dataset
+from .schemas import NumericAnswer
+
+PROMPTS = {
+    "correctness": "Compare answer to reference. Mark each required point in order true only if conveyed. Flag any contradiction.",
+    "groundedness": "Extract each factual claim from answer. Label it using only numbered context. List passage numbers proving or refuting it. Unsupported claims have no evidence.",
+    "relevancy": "Does the answer directly address what was asked, even if factually wrong? Ignore truth. Tangents and evasions fail.",
+}
+KEYS = list(PROMPTS)
+
+
+class Judgment(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+
+class Points(Judgment):
+    covered: list[bool]
+    contradiction: bool
+
+
+class Claim(Judgment):
+    text: str
+    status: Literal["supported", "unsupported", "contradicted"]
+    evidence: list[int]
+
+
+class Grounding(Judgment):
+    claims: list[Claim]
+
+
+class Relevance(Judgment):
+    direct: bool
+
+
+def normalize(text):
+    return " ".join(re.findall(r"\w+", text.casefold()))
+
+
+def numeric(ref, answer):
+    text = answer.casefold().replace("−", "-").replace("%", " percent")
+    text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text)
+    text = " ".join(text.split())
+    amounts = re.findall(r"(?<![\w.])([+-]?\d+(?:\.\d+)?)\s*" + re.escape(ref.unit.casefold()) + r"\b", text)
+    return (len(amounts) == 1 and abs(Decimal(amounts[0]) - Decimal(str(ref.value)))
+            <= Decimal(str(ref.tolerance)) and
+            bool(re.search(r"\b" + re.escape(ref.period.casefold()) + r"\b", text)))
+
+
+def score(q, row, complete):
+    result = {"metrics": dict.fromkeys(KEYS), "errors": [], "coverage": row["coverage"]}
+    metrics = result["metrics"]
+    if "output" not in row:
+        result["errors"].append("generation")
+        return result
+    out = row["output"]
+    result["abstain"] = out["abstain"]
+    if out["abstain"]:
+        if q.answerable:
+            metrics.update(correctness=0, relevancy=0)
+        return result
+    answer = out["answer"]
+
+    def ask(key, schema, **data):
+        prompt = json.dumps(dict(data, answer=answer), ensure_ascii=False)
+        return complete(PROMPTS[key], prompt, schema)[0]
+
+    for key in KEYS:
+        try:
+            if key == "correctness":
+                ref = q.expected_answer
+                if not q.answerable:
+                    continue
+                if isinstance(ref, NumericAnswer):
+                    metrics[key] = int(numeric(ref, answer))
+                elif normalize(answer) in {normalize(x) for x in [ref.text, *ref.aliases]}:
+                    metrics[key] = 1
+                elif q.category == "factual":
+                    metrics[key] = 0
+                else:
+                    points = [g.fact for g in q.evidence_groups]
+                    check = ask(key, Points, reference=ref.text, points=points)
+                    if len(check.covered) != len(points):
+                        raise ValueError("Incomplete point judgments")
+                    result["points"] = check.model_dump()
+                    metrics[key] = 0 if check.contradiction else mean(check.covered)
+            elif key == "relevancy":
+                metrics[key] = int(ask(key, Relevance, question=q.question).direct)
+            else:
+                claims = ask(key, Grounding, context=row["context"]).claims
+                for claim in claims:
+                    if (not claim.text.strip() or any(i < 1 or i > len(row["ids"]) for i in claim.evidence)
+                            or bool(claim.evidence) != (claim.status != "unsupported")):
+                        raise ValueError("Bad evidence")
+                result["claims"] = [dict(c.model_dump(), ids=[row["ids"][i-1] for i in c.evidence])
+                                    for c in claims]
+                if claims:
+                    supported = [c for c in claims if c.status == "supported"]
+                    metrics[key] = len(supported) / len(claims)
+                    cited = set(out["citations"])
+                    result["citation_issue"] = bool(
+                        cited.difference(*(c.evidence for c in supported))
+                        or any(cited.isdisjoint(c.evidence) for c in supported))
+        except (ValueError, OSError, TypeError, KeyError, IndexError):
+            result["errors"].append(key)
+    return result
+
+
+def summary(questions, arms):
+    pos = [k for k, q in questions.items() if q.answerable]
+    neg = [k for k, q in questions.items() if not q.answerable]
+    report = {}
+    for method, rows in arms.items():
+        report[method] = {
+            "positives": len(pos), "negatives": len(neg),
+            "answered_negatives": sum(rows[k].get("abstain") is False for k in neg),
+            "abstained_positives": sum(rows[k].get("abstain") is True for k in pos),
+            "claim_free": sum(r.get("claims") == [] for r in rows.values()),
+            "errors": {key: sum(key in r["errors"] for r in rows.values())
+                       for key in ["generation", *KEYS]},
+        }
+    for key in KEYS:
+        paired = [k for k in pos if all(rows[k]["metrics"][key] is not None for rows in arms.values())]
+        for method, rows in arms.items():
+            report[method][key] = {"paired": len(paired), "missing": sum(
+                rows[k]["metrics"][key] is None for k in pos),
+                "mean": mean(rows[k]["metrics"][key] for k in paired) if paired else None}
+    return report
+
+
+def experiment(method, answers, scores, version, start):
+    traces = []
+    for k, row in scores.items():
+        a = answers[k]
+        stages = [{"stage": "context", "duration_ms": a["context_ms"], "counts": {"passages": len(a["ids"])}},
+                  {"stage": "generation", "duration_ms": a["generation_ms"],
+                   "counts": {"abstained": int(row.get("abstain") is True), "failed": int("output" not in a)}},
+                  {"stage": "grading", "duration_ms": row["ms"], "metrics": row["metrics"]}]
+        traces.append({"question_id": k, "stage": "retrieval", "children": stages,
+                       "duration_ms": sum(s["duration_ms"] for s in stages),
+                       "metrics": row["metrics"], "start": start})
+    return {"name": f"ragbench-dev-answers-{method}-{version[:16]}", "feedback": KEYS,
+            "metadata": {"version": version, "method": method, "model": generate.SHA}, "traces": traces}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("run", type=Path)
+    parser.add_argument("--server", type=Path, default=generate.SERVER)
+    parser.add_argument("--upload", action="store_true")
+    args = parser.parse_args()
+    questions, _, _ = rerank.development(args.run)
+    folder = args.run / "answers-v2"
+    manifest = rerank.read(folder / "manifest.json")
+    methods = list(manifest["rankings"])
+    if set(methods) not in ({"bm25", "hybrid"}, {"bm25", "reranked"}):
+        raise ValueError("Expected paired arms")
+    config = {"rubric": "answers-v1", "prompts": PROMPTS, "model": generate.SHA,
+              "settings": generate.SETTINGS, "server": rerank.digest(args.server),
+              "inputs": {m: rerank.digest(folder / f"{m}.json") for m in methods},
+              "generation": rerank.digest(folder / "manifest.json")}
+    version = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()
+    dest = folder / version[:16]
+    dest.mkdir(exist_ok=True)
+    cli.write_json(dest / "rubric.json", config)
+    arms, projects = {}, []
+    with generate.server(args.server) as complete:
+        for method in methods:
+            answers = rerank.read(folder / f"{method}.json")
+            if answers.keys() != questions.keys():
+                raise ValueError("Incomplete development set")
+            path = dest / f"{method}.json"
+            rows = rerank.read(path) if path.exists() else {}
+            for key, q in questions.items():
+                if key in rows:
+                    continue
+                start = time.perf_counter()
+                rows[key] = score(q, answers[key], complete)
+                rows[key]["ms"] = (time.perf_counter()-start)*1000
+                cli.write_json(path, rows)
+                print(method, key, rows[key]["errors"], flush=True)
+            arms[method] = rows
+            stamp = datetime.fromtimestamp((folder / f"{method}.json").stat().st_mtime, timezone.utc)
+            projects.append(experiment(method, answers, rows, version, stamp.isoformat()))
+    report = summary(questions, arms)
+    cli.write_json(dest / "summary.json", report)
+    cli.write_json(dest / "traces.json", projects)
+    print(dest, json.dumps(report, indent=2))
+    if args.upload:
+        with hosted_client() as client:
+            receipt = experiments.sync_experiments(client, plan_dataset(Path("data"), "dev"), projects)
+        cli.write_json(dest / "langsmith.json", receipt)
+
+
+if __name__ == "__main__":
+    main()

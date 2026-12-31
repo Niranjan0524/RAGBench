@@ -1,0 +1,43 @@
+name: Offline regression
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          path: trusted
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked --python 3.11
+      - name: Compare public fixture against base
+        shell: bash
+        run: |
+          echo 'Fixture comparison incomplete' > report.md
+          export PATH="$PWD/.venv/bin:$PATH"
+          PYTHONPATH=trusted/src python trusted/scripts/fixture_gate.py base.json
+          PYTHONPATH=src python trusted/scripts/fixture_gate.py candidate.json
+          PYTHONPATH=trusted/src python trusted/scripts/fixture_gate.py base.json candidate.json | tee report.md
+      - name: Test offline contracts and replay frozen reference
+        if: always()
+        run: .venv/bin/python -m pytest tests -q
+      - if: always()
+        run: |
+          test -s report.md || echo 'Fixture comparison unavailable' > report.md
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fixture-results
+          path: report.md
+          if-no-files-found: error
