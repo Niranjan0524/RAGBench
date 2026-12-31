@@ -1,0 +1,36 @@
+"""Check local source snapshots against the manifest without network access."""
+
+import hashlib
+import json
+from pathlib import Path
+
+
+def verify_sources(manifest: Path) -> bool:
+    documents = json.loads(manifest.read_text(encoding="utf-8"))["documents"]
+    if not documents:
+        raise ValueError("The source manifest is empty")
+
+    success = True
+    for document in documents:
+        filename = document["filename"]
+        if not filename or Path(filename).name != filename:
+            raise ValueError(f"Expected a filename under data/raw, got {filename!r}")
+        path = manifest.parent / "raw" / filename
+        try:
+            with path.open("rb") as source:
+                digest = hashlib.file_digest(source, "sha256").hexdigest()
+        except OSError as error:
+            print(f"ERROR {path}: {error.strerror}")
+            success = False
+            continue
+
+        if digest != document["sha256"]:
+            print(f"CHANGED {path}: SHA-256 mismatch")
+            success = False
+        else:
+            print(f"OK {path}")
+    return success
+
+
+if __name__ == "__main__":
+    raise SystemExit(0 if verify_sources(Path("data/manifest.json")) else 1)

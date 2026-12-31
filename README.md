@@ -15,6 +15,23 @@ uv run --locked pytest -q
 
 The first sync uses Python 3.11 and creates an isolated `.venv` with the versions in `uv.lock`. After setup, run `uv run --offline --locked pytest -q` without network access. No model downloads, API keys or LangSmith account are needed for these tests.
 
+## Pilot sources
+
+The [manifest](data/manifest.json) records the public URLs, document IDs, retrieval dates, selected content and SHA-256 checksums. The original files stay local. The offline tests below use fictional data and run without these downloads.
+
+| Source | Local snapshot | Selection |
+|---|---|---|
+| [Swiggy Q4 FY26 press release](https://www.swiggy.com/corporate/wp-content/uploads/2026/05/Press-release_Q4FY26.pdf) | `data/raw/q4_fy26_release.pdf` | Physical pages 1 and 2 |
+| [Swiggy Bytes feed-ranking article](https://medium.com/swiggy-bytes/evolution-of-and-experiments-with-feed-ranking-at-swiggy-17204769e79f) | `data/raw/feed_ranking.html` | Text inside the article element |
+
+Save the PDF directly. For Medium, open the public page in a browser and use **Save as → Webpage, complete**. Keep the HTML file for text extraction. The browser’s companion assets are unnecessary. From the project root, verify the files offline.
+
+```sh
+uv run --offline --locked python -m ragbench.verify_sources
+```
+
+The command exits with a failure if either file is missing, unreadable or changed. It never downloads or overwrites files. Browser-generated HTML can change between saves even if the article reads the same. For identical runs, reuse the original snapshots. Treat different bytes as a new snapshot and review the content before updating the manifest.
+
 ## Sample documents
 
 The [dispatch guide](tests/fixtures/dispatch.html) maps service areas to depots. The [quarterly report](tests/fixtures/deliveries.pdf) lists deliveries by depot and quarter. Both are original, fictional test inputs.

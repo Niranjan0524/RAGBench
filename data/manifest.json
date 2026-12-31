@@ -1,0 +1,24 @@
+{
+  "documents": [
+    {
+      "id": "q4_fy26_release",
+      "title": "Swiggy Q4 FY26 press release",
+      "url": "https://www.swiggy.com/corporate/wp-content/uploads/2026/05/Press-release_Q4FY26.pdf",
+      "retrieved_on": "2026-12-31",
+      "format": "pdf",
+      "filename": "q4_fy26_release.pdf",
+      "pages": [1, 2],
+      "sha256": "bc4a49148e8be7696ee38e5689144dacc23ba7bc940a80987084498e23a40ada"
+    },
+    {
+      "id": "feed_ranking",
+      "title": "Evolution of and experiments with feed ranking at Swiggy",
+      "url": "https://medium.com/swiggy-bytes/evolution-of-and-experiments-with-feed-ranking-at-swiggy-17204769e79f",
+      "retrieved_on": "2026-12-31",
+      "format": "html",
+      "filename": "feed_ranking.html",
+      "selector": "article",
+      "sha256": "e271875986bd53ece07d2af55591b0ee74d7ca6d7e04cfe81f3be092b74c65f0"
+    }
+  ]
+}
