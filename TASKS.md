@@ -81,7 +81,9 @@ The [v1 golden dataset](README.md#check-the-v1-golden-dataset) passed AI source 
 ### Establish the baseline
 
 - [x] **2.7** Test partial coverage, one chunk covering two facts, zero hits, fewer than K results, negative-only inputs and evidence split across boundaries.
-- [ ] **2.8** Run the 180-token BM25 reference twice on the regression split. Verify reproducibility and save the reviewed configuration, hashes, chunk map, ranked IDs and scores.
+- [x] **2.8** Run the 180-token BM25 reference twice on the regression split. Verify reproducibility and save the reviewed configuration, hashes, chunk map, ranked IDs and scores.
+
+The [v1 reference](README.md#reproduce-the-bm25-baseline) reproduced exactly across both runs. The offline replay test checks all 20 regression results from the committed files.
 
 **Done when** every scored question has a review trail and a repeat run reproduces the reference scores using the frozen inputs.
 

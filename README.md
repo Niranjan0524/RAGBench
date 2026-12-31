@@ -2,7 +2,7 @@
 
 RAGBench is a Python project for testing how retrieval changes affect evidence quality, answer correctness, groundedness and relevance.
 
-The [v1 benchmark](#check-the-v1-golden-dataset) has 50 reviewed questions across four documents. The original ten-question pilot compares two BM25 retrieval configurations. The v1 regression baseline, generation and LangSmith integration are planned. See the [implementation plan](PLAN.md) and [task checklist](TASKS.md).
+The [v1 benchmark](#check-the-v1-golden-dataset) has 50 AI-reviewed questions across four documents. The [BM25 baseline](#reproduce-the-bm25-baseline) measures retrieval on 20 regression questions. The original ten-question pilot compares two window sizes. Generation and LangSmith integration are planned. See the [implementation plan](PLAN.md) and [task checklist](TASKS.md).
 
 ## Quick start
 
@@ -14,6 +14,37 @@ uv run --locked pytest -q
 ```
 
 The first sync uses Python 3.11 and creates an isolated `.venv` with the versions in `uv.lock`. After setup, run `uv run --offline --locked pytest -q` without network access. No model downloads, API keys or LangSmith account are needed for these tests.
+
+## Reproduce the BM25 baseline
+
+The v1 reference uses 180-token chunks, 30 tokens of prose overlap and the [BM25 comparison rules](#comparison-rules). Two CPU runs produced byte-identical chunk maps, ranked IDs, BM25 scores and grades. Each run searched 86 chunks for 20 regression questions. The four unanswerable questions have rankings and no retrieval grades.
+
+| Metric | All 16 answerable questions | 4 requiring multiple facts |
+|---|---:|---:|
+| Evidence Recall@5 | 87.50% | 75% |
+| Hit Rate@5 | 93.75% | 100% |
+| Complete@5 | 81.25% | 50% |
+| MRR@5 | 0.6844 | 0.7083 |
+| Candidate Recall@20 | 100% | 100% |
+| Recall within 900 tokens | 87.50% | 75% |
+
+BM25 found at least one fact for 15 of 16 questions in the top five. It found every required fact for 13. For q041, the evidence from the feed article ranked third and the ETA definition ranked eighth. That earns half credit for evidence recall at five. The other incomplete cases were q035 (one fact at rank eight) and q032 (first hit at rank eleven). All three had complete evidence in the top 20. These results measure retrieval on a small fixed set. Answer quality and abstention are separate evaluations.
+
+**Replay the scores** using only the files in Git. The [replay test](tests/test_reference.py) checks the saved ranges against the public evidence labels and recomputes per-question and aggregate metrics.
+
+```sh
+uv run --offline --locked pytest -q tests/test_reference.py
+```
+
+**Rebuild the rankings** with the [four original snapshots](#profile-the-expanded-corpus) and the [cached tokenizer](#run-the-bm25-pilot).
+
+```sh
+uv run --offline --locked python -m ragbench.cli baseline
+```
+
+The command checks the snapshots and public labels, then rebuilds the chunks and index twice. Local files stay in `runs/baseline-<timestamp>/first/` and `repeat/`. A mismatch stops the command before it creates `verified/`. The command never replaces the committed reference.
+
+The [reference manifest](baselines/bm25-v1/manifest.json) records the source commit, input hashes, environment, scoring version, settings and aggregate scores. Compare its `artifacts_sha256` values with the new `verified/manifest.json` to check exact reproduction. The [chunk map](baselines/bm25-v1/chunks.jsonl) contains token counts and source offsets. Each [result](baselines/bm25-v1/results.jsonl) lists ranked IDs with raw scores, first matching ranks in evidence-group order and retrieval metrics. Document text and answer descriptions stay out of these files.
 
 ## Run the BM25 pilot
 
@@ -184,6 +215,7 @@ Try checking these examples by hand.
 | `tests/fixtures/` | Small, shareable documents used by the tests |
 | `data/raw/` and `data/processed/` | Local source snapshots and extracted content |
 | `data/gold/` | Pilot labels and the versioned `v1/` benchmark. Keep private labels under `data/gold/v1/holdout/`. |
+| `baselines/bm25-v1/` | Committed regression reference with scores and chunk locations |
 | `runs/` | Local experiment outputs |
 
 Git ignores raw and processed documents, holdout files, model caches, local runs and environment secrets. Review staged files before committing new datasets.
