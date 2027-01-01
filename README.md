@@ -15,6 +15,24 @@ uv run --locked pytest -q
 
 The first sync uses Python 3.11 and creates an isolated `.venv` with the versions in `uv.lock`. After setup, run `uv run --offline --locked pytest -q` without network access. No model downloads, API keys or LangSmith account are needed for these tests.
 
+## Explore the results in Streamlit
+
+From the repository root, run
+
+```sh
+uv run --locked --extra dashboard streamlit run streamlit_app.py
+```
+
+Open [the local dashboard](http://127.0.0.1:8501). The dashboard reads reports without starting inference or uploading data. The first launch installs the dashboard dependencies. Use `--all-extras` in place of `--extra dashboard` to keep the model dependencies installed too.
+
+- **Overview** shows the corpus, question counts and development scores.
+- **Retrieval** compares methods at different cutoffs and by question category. Expand CPU timing to see the reranker's additional cost.
+- **Chunking** compares 120 and 180 tokens with five results and with a shared 900-token budget.
+- **Question explorer** shows the first matching rank per fact. Start with q038 to see the change from rank six to four.
+- **Answer evaluation** compares generated answers, citations and available advisory scores. Pending and missing grades are excluded from accuracy claims.
+
+The [published snapshot](reports/dashboard-v1.json) includes development fact ranks, timings and BM25 window summaries. It works on a fresh clone without source files or model weights. A local `runs/retrieval-*` directory adds passage text and, when available, [generated answers and grades](reports/answer-pipeline.md). The newest local retrieval run is selected by default. Choose **Published v1** to return to the shared results. Local text may be sensitive, so keep the server on the loopback address.
+
 ## Optional LangSmith datasets
 
 Benchmark runs stay local. Even when the environment contains a LangSmith API key or tracing flag, RAGBench requires an explicit `--upload` to sync examples. Preview the payload without the SDK, credentials or original snapshots.

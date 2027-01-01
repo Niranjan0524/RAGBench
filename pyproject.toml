@@ -21,6 +21,9 @@ dense = [
 langsmith = [
     "langsmith>=0.18.4,<1",
 ]
+dashboard = [
+    "streamlit>=1.57,<2",
+]
 
 [tool.uv.sources]
 torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
