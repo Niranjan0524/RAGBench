@@ -25,11 +25,13 @@ uv run --locked --extra dashboard streamlit run streamlit_app.py
 
 Open [the local dashboard](http://127.0.0.1:8501). The dashboard reads reports without starting inference or uploading data. The first launch installs the dashboard dependencies. Use `--all-extras` in place of `--extra dashboard` to keep the model dependencies installed too.
 
-- **Overview** shows the corpus, question counts and development scores.
+- **Overview** shows the method with the highest MRR@5, its difference from BM25, evidence recall at four cutoffs and a comparison of all methods.
 - **Retrieval** compares methods at different cutoffs and by question category. Expand CPU timing to see the reranker's additional cost.
 - **Chunking** compares 120 and 180 tokens with five results and with a shared 900-token budget.
 - **Question explorer** shows the first matching rank per fact. Start with q038 to see the change from rank six to four.
-- **Answer evaluation** compares generated answers, citations and available advisory scores. Pending and missing grades are excluded from accuracy claims.
+- **Answer evaluation** displays output failures, false answers on negatives and grading progress separately. It flags possible disagreements between the automated judge and the passages. Inspect the original scores and citations before drawing conclusions.
+
+For local runs the dashboard replays retrieval grades against the frozen evidence, checks the candidate pool and recomputes timing percentiles. It checks answer contexts and citations against their original rankings. These checks establish consistency with saved inputs. They cannot establish whether a judge correctly interpreted an answer. Run `uv run --locked --extra dashboard pytest tests/test_dashboard.py -q` to compare local results with the published snapshot when the original reports are present.
 
 The [published snapshot](reports/dashboard-v1.json) includes development fact ranks, timings and BM25 window summaries. It works on a fresh clone without source files or model weights. A local `runs/retrieval-*` directory adds passage text and, when available, [generated answers and grades](reports/answer-pipeline.md). The newest local retrieval run is selected by default. Choose **Published v1** to return to the shared results. Local text may be sensitive, so keep the server on the loopback address.
 
